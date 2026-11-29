@@ -1,7 +1,7 @@
 #include "GpioService.hpp"
 #include "SignalRouterService.hpp"
 #include "SignalNameResolver.hpp"
-#include "Configuration.hpp"
+#include "ConfigurationRepository.hpp"
 
 /**
  * @brief initialize the instance of the GpioService to null
@@ -108,7 +108,7 @@ std::string GpioService::get(uint64_t id) const
  */
 void GpioService::storeAll()
 {
-    Configuration::getInstance()->setGpioList(list.toJson());
+    ConfigurationRepository::getInstance()->saveGpioConfigs(list.toJson());
 }
 
 /**
@@ -117,10 +117,7 @@ void GpioService::storeAll()
  */
 void GpioService::restoreAll()
 {
-    auto state = Configuration::getInstance()->getGpioList();
-    if (state.empty())
-        return;
-    list.repopulateWith(state.c_str());
+    list.repopulateWith(ConfigurationRepository::getInstance()->loadGpioConfigs().value_or("[]"));
     syncHardware();
 }
 

@@ -3,7 +3,7 @@
 #include "LogUtils.hpp"
 #include <Arduino.h>
 #include <ArduinoJson.h>
-#include "Configuration.hpp"
+#include "ConfigurationRepository.hpp"
 #include <functional>
 #include "JsonUtils.hpp"
 
@@ -149,7 +149,7 @@ void LogDispatcherService::updateConfig(LogDispatcherConfig config)
  */
 void LogDispatcherService::storeAll()
 {
-    Configuration::getInstance()->setLogDispatcherConfig(config.toJson());
+    ConfigurationRepository::getInstance()->saveLogDispatcherSettings(config.toJson());
 }
 
 /**
@@ -158,11 +158,7 @@ void LogDispatcherService::storeAll()
  */
 void LogDispatcherService::restoreAll()
 {
-    auto cfg = Configuration::getInstance()->getLogDispatcherConfig();
-    if(!cfg.empty())
-    {
-        config.populateFromJson(cfg);
-    }
+    config.populateFromJson(ConfigurationRepository::getInstance()->loadLogDispatcherSettings().value_or("{}"));
 }
 
 /**

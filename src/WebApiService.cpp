@@ -3,7 +3,7 @@
 #include <ArduinoJson.h>
 #include <charconv>
 
-#include "Configuration.hpp"
+#include "ConfigurationRepository.hpp"
 #include "CentralizedSignalHubService.hpp"
 #include "SystemTimeService.hpp"
 #include "GpioService.hpp"
@@ -26,7 +26,7 @@
 WebApiService::WebApiService() : server(80), baseUrl("/api"), hotspotCred()
 {
     // Configure access point
-    hotspotCred.populateFromJson(Configuration::getInstance()->getHotspotCredentials());
+    restoreAll(); // restore (load) hotspot settings
     auto ssid = hotspotCred.getSsid();
     auto password = hotspotCred.getPassword();
     WiFi.softAP(ssid.c_str(), password.c_str());
@@ -248,7 +248,7 @@ void WebApiService::createEndpoint(std::string uri, IConfigController<ItemType>*
  */
 void WebApiService::storeAll()
 {
-    Configuration::getInstance()->setHotspotCredentials(hotspotCred.toJson());
+    ConfigurationRepository::getInstance()->saveHotspotSettings(hotspotCred.toJson());
 }
 
 /**
@@ -257,7 +257,8 @@ void WebApiService::storeAll()
  */
 void WebApiService::restoreAll()
 {
-    hotspotCred.populateFromJson(Configuration::getInstance()->getHotspotCredentials());
+    hotspotCred.populateFromJson(ConfigurationRepository::getInstance()
+        ->loadHotspotSettings().value_or("{\"ssid\": \"Inteligarden-dev\", \"password\": \"\"}"));
 }
 
 /**

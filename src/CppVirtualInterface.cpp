@@ -32,6 +32,7 @@
 #include "SpiMicroSd.hpp"
 #include "LogDispatcherService.hpp"
 #include "SandFlushService.hpp"
+#include "ConfigurationRepository.hpp"
 
 
 int virtualMain()
@@ -47,7 +48,7 @@ int virtualMain()
     auto *webApiManager = new WebApiService();
     delay(500); // waiting utill reaching system stability
     auto *systemTime = SystemTimeService::getInstance();
-    auto *configuration = Configuration::getInstance();
+    auto *configuration = ConfigurationRepository::getInstance();
     auto *display = DisplayService::getInstance();
     auto *fbm = FirebaseService::getInstance();;
     auto *scheduler = SchedulerService::getInstance();
