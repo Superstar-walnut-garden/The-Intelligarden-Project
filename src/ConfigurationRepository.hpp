@@ -1,79 +1,73 @@
+
 #pragma once
 
-#include "Time.hpp"
-#include "SystemTimeService.hpp"
-#include "Subject.hpp"
-#include <vector>
-#include <SPIFFS.h>
-#include "WifiHotspotConfig.hpp"
-#include "FirebaseServiceConfig.hpp"
+#include "InternalFileStorage.hpp"
+
+#include <optional>
 #include <string>
+#include <string_view>
 
-constexpr auto pumpFileAddress = "/schedule.txt";
-constexpr auto wifiFileAddress = "/wifi_credentials.txt";
-constexpr auto hotspotFileAddress = "/hotspot_credentials.txt";
-constexpr auto TimeFileAddress = "/backup_time.txt";
-constexpr auto sensorFileAddress = "/sensors.txt";
-constexpr auto tempSensorConfigFileAddress = "/tsensor_cfg.json";
-constexpr auto firebaseDataFileAddress = "/firebase_data.txt";
-constexpr auto gpioFileAddress = "/gpio.txt";
-constexpr auto displayFileAddress = "/display.json";
-constexpr auto thermostatFileAddress = "/thermostat.json";
-constexpr auto registeredSensorFileAddress = "/registered_sensors.json";
-constexpr auto timeConfigFileAddress = "/time_config.json";
-constexpr auto logDispatcherConfigFileAddress = "/log_config.json";
-constexpr auto sandFlushFileAddress = "/sandflush.json";
-constexpr auto sandFlushConfigFileAddress = "/sandflush_cfg.json";
-
-class Configuration
+/**
+ * @brief Provides centralized access to application configuration files.
+ *
+ * ConfigurationRepository manages loading and saving application settings
+ * and configuration collections through an internal filesystem backend.
+ *
+ * This class follows the Singleton pattern.
+ */
+class ConfigurationRepository
 {
-private:
-    Configuration();
-    static Configuration *instance;
-
 public:
-    static Configuration *getInstance();
+    static ConfigurationRepository* getInstance();
 
-    std::string getWifiCredentials() const;
-    void setWifiCredentials(std::string data);
+    ConfigurationRepository(const ConfigurationRepository&) = delete;
+    ConfigurationRepository& operator=(const ConfigurationRepository&) = delete;
 
-    std::string getHotspotCredentials() const;
-    void setHotspotCredentials(std::string json);
+    std::optional<std::string> loadWifiSettings() const;
+    bool saveWifiSettings(std::string_view data);
 
-    std::string getFirebaseData() const;
-    void setFirebaseData(std::string json);
+    std::optional<std::string> loadHotspotSettings() const;
+    bool saveHotspotSettings(std::string_view data);
 
-    std::string getSchedulerList() const;
-    void setSchedulerList(std::string json);
+    std::optional<std::string> loadFirebaseSettings() const;
+    bool saveFirebaseSettings(std::string_view data);
 
-    std::string getGpioList() const;
-    void setGpioList(std::string json);
+    std::optional<std::string> loadSchedulerConfigs() const;
+    bool saveSchedulerConfigs(std::string_view data);
 
-    std::string getEventList() const;
-    void setEventList(const std::string& state);
+    std::optional<std::string> loadGpioConfigs() const;
+    bool saveGpioConfigs(std::string_view data);
 
-    std::string getDisplayConfig() const;
-    void setDisplayConfig(const std::string& config);
+    std::optional<std::string> loadSignalRouterConfigs() const;
+    bool saveSignalRouterConfigs(std::string_view data);
 
-    std::string getThermostatList() const;
-    void setThermostatList(const std::string& json);
+    std::optional<std::string> loadDisplaySettings() const;
+    bool saveDisplaySettings(std::string_view data);
 
-    std::string getRegisteredTempSensorList() const;
-    void setRegisteredTempSensorList(const std::string& json);
+    std::optional<std::string> loadThermostatConfigs() const;
+    bool saveThermostatConfigs(std::string_view data);
 
-    std::string getTimeConfig() const;
-    void setTimeConfig(const std::string& json);
+    std::optional<std::string> loadFusionBusDeviceConfigs() const;
+    bool saveFusionBusDeviceConfigs(std::string_view data);
 
-    std::string getLogDispatcherConfig() const;
-    void setLogDispatcherConfig(const std::string& json);
+    std::optional<std::string> loadTimeSettings() const;
+    bool saveTimeSettings(std::string_view data);
 
-    std::string getTempSensorConfig() const;
-    void setTempSensorConfig(const std::string& json);
+    std::optional<std::string> loadLogDispatcherSettings() const;
+    bool saveLogDispatcherSettings(std::string_view data);
 
-    std::string getSandFlush() const;
-    void setSandFlush(const std::string& json);
+    std::optional<std::string> loadFusionBusSettings() const;
+    bool saveFusionBusSettings(std::string_view data);
 
-    std::string getSandFlushConfig() const;
-    void setSandFlushConfig(const std::string& json);
+    std::optional<std::string> loadSandFlushConfigs() const;
+    bool saveSandFlushConfigs(std::string_view data);
 
+    std::optional<std::string> loadSandFlushSettings() const;
+    bool saveSandFlushSettings(std::string_view data);
+
+private:
+    ConfigurationRepository();
+    static ConfigurationRepository* instance;
+
+    InternalFileStorage storage;
 };

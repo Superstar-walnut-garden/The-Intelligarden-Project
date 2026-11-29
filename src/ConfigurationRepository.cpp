@@ -1,383 +1,345 @@
-#include "Configuration.hpp"
+
+#include "ConfigurationRepository.hpp"
+
 #include <SPIFFS.h>
 
-Configuration* Configuration::instance = nullptr;
+namespace
+{
+    constexpr char WifiSettingsPath[]            = "/wifi_settings.json";
+    constexpr char HotspotSettingsPath[]         = "/hotspot_settings.json";
+    constexpr char FirebaseSettingsPath[]        = "/firebase_settings.json";
+    constexpr char SchedulerConfigsPath[]        = "/scheduler_configs.json";
+    constexpr char GpioConfigsPath[]             = "/gpio_configs.json";
+    constexpr char SignalRouterConfigsPath[]     = "/signal_router_configs.json";
+    constexpr char DisplaySettingsPath[]         = "/display_settings.json";
+    constexpr char ThermostatConfigsPath[]       = "/thermostat_configs.json";
+    constexpr char FusionBusDeviceConfigsPath[]  = "/fusionbus_device_configs.json";
+    constexpr char TimeSettingsPath[]             = "/time_settings.json";
+    constexpr char LogDispatcherSettingsPath[]   = "/log_dispatcher_settings.json";
+    constexpr char FusionBusSettingsPath[]        = "/fusionbus_settings.json";
+    constexpr char SandFlushConfigsPath[]         = "/sandflush_configs.json";
+    constexpr char SandFlushSettingsPath[]        = "/sandflush_settings.json";
+}
 
-Configuration::Configuration() {}
+/**
+ * @brief Constructs the configuration repository.
+ *
+ * @details Initializes the internal storage backend using LittleFS or SPIFFS.
+ * LittleFS or SPIFFS must be mounted before accessing the repository.
+ */
+ConfigurationRepository::ConfigurationRepository()
+    : storage(SPIFFS) { }
 
-Configuration* Configuration::getInstance()
+/**
+ * @brief Singleton instance
+ * 
+ */
+ConfigurationRepository* ConfigurationRepository::instance = nullptr;
+
+/**
+ * @brief Returns the singleton instance.
+ *
+ * @details The instance is initialized on its first call.
+ *
+ * @return pointer to the singleton instancee.
+ */
+ConfigurationRepository* ConfigurationRepository::getInstance()
 {
     if (!instance)
-        instance = new Configuration();
+        instance = new ConfigurationRepository();
     return instance;
 }
 
-void Configuration::setWifiCredentials(std::string json)
+/**
+ * @brief Loads WiFi settings from internal storage.
+ *
+ * @return Serialized settings, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadWifiSettings() const
 {
-    File file = SPIFFS.open(wifiFileAddress, FILE_WRITE);
-    if (file)
-    {
-        file.println(json.c_str());
-        file.close();
-        Serial.println("wifi credential data saved successfully.");
-    } 
-    else 
-    {
-        Serial.println("Failed to open file for writing.");
-    }
-}
-void Configuration::setHotspotCredentials(std::string json)
-{
-    File file = SPIFFS.open(hotspotFileAddress, FILE_WRITE);
-    if (file)
-    {
-        file.println(json.c_str());
-        file.close();
-        Serial.println("hotspot credential data saved successfully.");
-    } 
-    else 
-    {
-        Serial.println("Failed to open file for writing.");
-    }
+    return storage.read(WifiSettingsPath);
 }
 
-std::string Configuration::getWifiCredentials() const
+/**
+ * @brief Saves WiFi settings to internal storage.
+ *
+ * @param data Serialized settings.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveWifiSettings(std::string_view data)
 {
-    auto file = SPIFFS.open(wifiFileAddress, FILE_READ);
-    if(file)
-    {
-        std::string json = file.readString().c_str(); // read raw data from file
-        file.close();
-        return json;
-    }
-    return ""; // return empty
-}
-std::string Configuration::getHotspotCredentials() const
-{
-    auto file = SPIFFS.open(hotspotFileAddress, FILE_READ);
-    if(file)
-    {
-        std::string json = file.readString().c_str(); // read raw data from file
-        file.close();
-        return json;
-    }
-    return ""; // return empty
+    return storage.write(WifiSettingsPath, data);
 }
 
-void Configuration::setSchedulerList(std::string json)
+/**
+ * @brief Loads hotspot settings from internal storage.
+ *
+ * @return Serialized settings, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadHotspotSettings() const
 {
-    //auto schedulerList = SchedulerList(json, length);
-    File file = SPIFFS.open(pumpFileAddress, FILE_WRITE);
-    if (file)
-    {
-        file.println(json.c_str());
-        file.close();
-        Serial.println("scheduling data saved successfully.");
-    } 
-    else 
-    {
-        Serial.println("Failed to open file for writing.");
-    }
-}
-std::string Configuration::getSchedulerList() const
-{
-    auto file = SPIFFS.open(pumpFileAddress, FILE_READ);
-    std::string json;
-    if(file)
-    {
-        json = file.readString().c_str(); // read raw data from file
-        file.close();
-    }
-    return json;
-}
-void Configuration::setFirebaseData(std::string json)
-{
-    File file = SPIFFS.open(firebaseDataFileAddress, FILE_WRITE);
-    if (file)
-    {
-        file.println(json.c_str());
-        file.close();
-        Serial.println("firebase data saved successfully.");
-    } 
-    else 
-    {
-        Serial.println("Failed to open file for writing.");
-    }
-}
-std::string Configuration::getFirebaseData() const
-{
-    auto file = SPIFFS.open(firebaseDataFileAddress, FILE_READ);
-    if(file)
-    {
-        std::string json = file.readString().c_str(); // read raw data from file
-        file.close();
-        return json;
-    }
-    return "";
+    return storage.read(HotspotSettingsPath);
 }
 
-std::string Configuration::getEventList() const
+/**
+ * @brief Saves hotspot settings to internal storage.
+ *
+ * @param data Serialized settings.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveHotspotSettings(std::string_view data)
 {
-    File file = SPIFFS.open("/eventList.txt", FILE_READ);
-    if (!file) {
-        Serial.println("Failed to open state file for reading");
-        return "";
-    }
-
-    std::string state = file.readString().c_str();
-    file.close();
-    return state;
+    return storage.write(HotspotSettingsPath, data);
 }
 
-void Configuration::setEventList(const std::string& state) 
+/**
+ * @brief Loads Firebase settings from internal storage.
+ *
+ * @return Serialized settings, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadFirebaseSettings() const
 {
-    File file = SPIFFS.open("/eventList.txt", FILE_WRITE);
-    if (!file) {
-        Serial.println("Failed to open state file for writing");
-        return;
-    }
-
-    file.print(state.c_str());
-    file.close();
+    return storage.read(FirebaseSettingsPath);
 }
 
-void Configuration::setGpioList(std::string json)
+/**
+ * @brief Saves Firebase settings to internal storage.
+ *
+ * @param data Serialized settings.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveFirebaseSettings(std::string_view data)
 {
-    File file = SPIFFS.open(gpioFileAddress, FILE_WRITE);
-    if (file)
-    {
-        file.println(json.c_str());
-        file.close();
-        Serial.println("GPIO data saved successfully.");
-    } 
-    else 
-    {
-        Serial.println("Failed to open file for writing.");
-    }
+    return storage.write(FirebaseSettingsPath, data);
 }
 
-std::string Configuration::getGpioList() const
+/**
+ * @brief Loads scheduler configurations from internal storage.
+ *
+ * @return Serialized configurations, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadSchedulerConfigs() const
 {
-    auto file = SPIFFS.open(gpioFileAddress, FILE_READ);
-    std::string jsonData;
-    if (file)
-    {
-        jsonData = file.readString().c_str(); // read raw data from file
-        file.close();
-        return jsonData;
-    }
-    return ""; // return empty
+    return storage.read(SchedulerConfigsPath);
 }
 
-void Configuration::setDisplayConfig(const std::string& config)
+/**
+ * @brief Saves scheduler configurations to internal storage.
+ *
+ * @param data Serialized configurations.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveSchedulerConfigs(std::string_view data)
 {
-    File file = SPIFFS.open(displayFileAddress, FILE_WRITE);
-    if (file)
-    {
-        file.println(config.c_str());
-        file.close();
-        Serial.println("DisplayService data saved successfully.");
-    } 
-    else 
-    {
-        Serial.println("Failed to open file for writing.");
-    }
+    return storage.write(SchedulerConfigsPath, data);
 }
 
-std::string Configuration::getDisplayConfig() const
+/**
+ * @brief Loads GPIO configurations from internal storage.
+ *
+ * @return Serialized configurations, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadGpioConfigs() const
 {
-    auto file = SPIFFS.open(displayFileAddress, FILE_READ);
-    std::string jsonData;
-    if (file)
-    {
-        jsonData = file.readString().c_str(); // read raw data from file
-        file.close();
-        return jsonData;
-    }
-    return ""; // return empty
+    return storage.read(GpioConfigsPath);
 }
 
-std::string Configuration::getThermostatList() const 
+/**
+ * @brief Saves GPIO configurations to internal storage.
+ *
+ * @param data Serialized configurations.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveGpioConfigs(std::string_view data)
 {
-    File file = SPIFFS.open(thermostatFileAddress, FILE_READ);
-    if (!file) {
-        Serial.println("Failed to open state file for reading");
-        return "";
-    }
-
-    std::string state = file.readString().c_str();
-    file.close();
-    return state;
+    return storage.write(GpioConfigsPath, data);
 }
 
-void Configuration::setThermostatList(const std::string& state) 
+/**
+ * @brief Loads signal router configurations from internal storage.
+ *
+ * @return Serialized configurations, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadSignalRouterConfigs() const
 {
-    File file = SPIFFS.open(thermostatFileAddress, FILE_WRITE);
-    if (!file) {
-        Serial.println("Failed to open state file for writing");
-        return;
-    }
-
-    file.print(state.c_str());
-    file.close();
+    return storage.read(SignalRouterConfigsPath);
 }
 
-std::string Configuration::getRegisteredTempSensorList() const
+/**
+ * @brief Saves signal router configurations to internal storage.
+ *
+ * @param data Serialized configurations.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveSignalRouterConfigs(std::string_view data)
 {
-    auto file = SPIFFS.open(registeredSensorFileAddress, FILE_READ);
-    std::string jsonData;
-    if (file)
-    {
-        jsonData = file.readString().c_str(); // read raw data from file
-        file.close();
-        return jsonData;
-    }
-    return ""; // return empty
+    return storage.write(SignalRouterConfigsPath, data);
 }
 
-void Configuration::setRegisteredTempSensorList(const std::string& json)
+/**
+ * @brief Loads display settings from internal storage.
+ *
+ * @return Serialized settings, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadDisplaySettings() const
 {
-    File file = SPIFFS.open(registeredSensorFileAddress, FILE_WRITE);
-    if (file)
-    {
-        file.println(json.c_str());
-        file.close();
-        Serial.println("Registered sensor data saved successfully.");
-    } 
-    else 
-    {
-        Serial.println("Failed to open file for writing.");
-    }
-}
-std::string Configuration::getTimeConfig() const
-{
-    auto file = SPIFFS.open(timeConfigFileAddress, FILE_READ);
-    std::string jsonData;
-    if (file)
-    {
-        jsonData = file.readString().c_str(); // read raw data from file
-        file.close();
-        return jsonData;
-    }
-    return ""; // return empty
-}
-void Configuration::setTimeConfig(const std::string& json)
-{
-    File file = SPIFFS.open(timeConfigFileAddress, FILE_WRITE);
-    if (file)
-    {
-        file.println(json.c_str());
-        file.close();
-        Serial.println("Time configuration data saved successfully.");
-    } 
-    else 
-    {
-        Serial.println("Failed to open file for writing.");
-    }
-}
-std::string Configuration::getLogDispatcherConfig() const
-{
-    auto file = SPIFFS.open(logDispatcherConfigFileAddress, FILE_READ);
-    std::string jsonData;
-    if (file)
-    {
-        jsonData = file.readString().c_str(); // read raw data from file
-        file.close();
-        return jsonData;
-    }
-    return ""; // return empty
-}
-void Configuration::setLogDispatcherConfig(const std::string& json)
-{
-    File file = SPIFFS.open(logDispatcherConfigFileAddress, FILE_WRITE);
-    if (file)
-    {
-        file.println(json.c_str());
-        file.close();
-        Serial.println("Log Dispatcher configuration data saved successfully.");
-    } 
-    else 
-    {
-        Serial.println("Failed to open file for writing.");
-    }
-}
-std::string Configuration::getTempSensorConfig() const
-{
-    auto file = SPIFFS.open(tempSensorConfigFileAddress, FILE_READ);
-    std::string jsonData;
-    if (file)
-    {
-        jsonData = file.readString().c_str(); // read raw data from file
-        file.close();
-        return jsonData;
-    }
-    return ""; // return empty
-}
-void Configuration::setTempSensorConfig(const std::string& json)
-{
-    File file = SPIFFS.open(tempSensorConfigFileAddress, FILE_WRITE);
-    if (file)
-    {
-        file.println(json.c_str());
-        file.close();
-        Serial.println("Temperature Sensor configuration data saved successfully.");
-    } 
-    else 
-    {
-        Serial.println("Failed to open file for writing.");
-    }
+    return storage.read(DisplaySettingsPath);
 }
 
-std::string Configuration::getSandFlush() const
+/**
+ * @brief Saves display settings to internal storage.
+ *
+ * @param data Serialized settings.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveDisplaySettings(std::string_view data)
 {
-    auto file = SPIFFS.open(sandFlushFileAddress, FILE_READ);
-    std::string jsonData;
-    if (file)
-    {
-        jsonData = file.readString().c_str(); // read raw data from file
-        file.close();
-        return jsonData;
-    }
-    return ""; // return empty
-}
-void Configuration::setSandFlush(const std::string& json)
-{
-    File file = SPIFFS.open(sandFlushFileAddress, FILE_WRITE);
-    if (file)
-    {
-        file.println(json.c_str());
-        file.close();
-        Serial.println("Sandflush data saved successfully.");
-    } 
-    else 
-    {
-        Serial.println("Failed to open file for writing.");
-    }
+    return storage.write(DisplaySettingsPath, data);
 }
 
-std::string Configuration::getSandFlushConfig() const
+/**
+ * @brief Loads thermostat configurations from internal storage.
+ *
+ * @return Serialized configurations, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadThermostatConfigs() const
 {
-    auto file = SPIFFS.open(sandFlushConfigFileAddress, FILE_READ);
-    std::string jsonData;
-    if (file)
-    {
-        jsonData = file.readString().c_str(); // read raw data from file
-        file.close();
-        return jsonData;
-    }
-    return ""; // return empty
+    return storage.read(ThermostatConfigsPath);
 }
-void Configuration::setSandFlushConfig(const std::string& json)
+
+/**
+ * @brief Saves thermostat configurations to internal storage.
+ *
+ * @param data Serialized configurations.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveThermostatConfigs(std::string_view data)
 {
-    File file = SPIFFS.open(sandFlushConfigFileAddress, FILE_WRITE);
-    if (file)
-    {
-        file.println(json.c_str());
-        file.close();
-        Serial.println("Sandflush config data saved successfully.");
-    } 
-    else 
-    {
-        Serial.println("Failed to open file for writing.");
-    }
+    return storage.write(ThermostatConfigsPath, data);
+}
+
+/**
+ * @brief Loads paired FusionBus device configurations from internal storage.
+ *
+ * @return Serialized device configurations, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadFusionBusDeviceConfigs() const
+{
+    return storage.read(FusionBusDeviceConfigsPath);
+}
+
+/**
+ * @brief Saves paired FusionBus device configurations to internal storage.
+ *
+ * @param data Serialized device configurations.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveFusionBusDeviceConfigs(std::string_view data)
+{
+    return storage.write(FusionBusDeviceConfigsPath, data);
+}
+
+/**
+ * @brief Loads time settings from internal storage.
+ *
+ * @return Serialized settings, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadTimeSettings() const
+{
+    return storage.read(TimeSettingsPath);
+}
+
+/**
+ * @brief Saves time settings to internal storage.
+ *
+ * @param data Serialized settings.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveTimeSettings(std::string_view data)
+{
+    return storage.write(TimeSettingsPath, data);
+}
+
+/**
+ * @brief Loads log dispatcher settings from internal storage.
+ *
+ * @return Serialized settings, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadLogDispatcherSettings() const
+{
+    return storage.read(LogDispatcherSettingsPath);
+}
+
+/**
+ * @brief Saves log dispatcher settings to internal storage.
+ *
+ * @param data Serialized settings.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveLogDispatcherSettings(std::string_view data)
+{
+    return storage.write(LogDispatcherSettingsPath, data);
+}
+
+/**
+ * @brief Loads FusionBus settings from internal storage.
+ *
+ * @return Serialized settings, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadFusionBusSettings() const
+{
+    return storage.read(FusionBusSettingsPath);
+}
+
+/**
+ * @brief Saves FusionBus settings to internal storage.
+ *
+ * @param data Serialized settings.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveFusionBusSettings(std::string_view data)
+{
+    return storage.write(FusionBusSettingsPath, data);
+}
+
+/**
+ * @brief Loads SandFlush configurations from internal storage.
+ *
+ * @return Serialized configurations, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadSandFlushConfigs() const
+{
+    return storage.read(SandFlushConfigsPath);
+}
+
+/**
+ * @brief Saves SandFlush configurations to internal storage.
+ *
+ * @param data Serialized configurations.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveSandFlushConfigs(std::string_view data)
+{
+    return storage.write(SandFlushConfigsPath, data);
+}
+
+/**
+ * @brief Loads SandFlush settings from internal storage.
+ *
+ * @return Serialized settings, or std::nullopt if reading fails.
+ */
+std::optional<std::string> ConfigurationRepository::loadSandFlushSettings() const
+{
+    return storage.read(SandFlushSettingsPath);
+}
+
+/**
+ * @brief Saves SandFlush settings to internal storage.
+ *
+ * @param data Serialized settings.
+ * @return true if saved successfully or unchanged.
+ */
+bool ConfigurationRepository::saveSandFlushSettings(std::string_view data)
+{
+    return storage.write(SandFlushSettingsPath, data);
 }
