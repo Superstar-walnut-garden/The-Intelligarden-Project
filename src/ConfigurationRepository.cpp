@@ -5,20 +5,20 @@
 
 namespace
 {
-    constexpr char WifiSettingsPath[]            = "/wifi_settings.json";
-    constexpr char HotspotSettingsPath[]         = "/hotspot_settings.json";
-    constexpr char FirebaseSettingsPath[]        = "/firebase_settings.json";
-    constexpr char SchedulerConfigsPath[]        = "/scheduler_configs.json";
-    constexpr char GpioConfigsPath[]             = "/gpio_configs.json";
-    constexpr char SignalRouterConfigsPath[]     = "/signal_router_configs.json";
-    constexpr char DisplaySettingsPath[]         = "/display_settings.json";
-    constexpr char ThermostatConfigsPath[]       = "/thermostat_configs.json";
-    constexpr char FusionBusDeviceConfigsPath[]  = "/fusionbus_device_configs.json";
-    constexpr char TimeSettingsPath[]             = "/time_settings.json";
-    constexpr char LogDispatcherSettingsPath[]   = "/log_dispatcher_settings.json";
-    constexpr char FusionBusSettingsPath[]        = "/fusionbus_settings.json";
-    constexpr char SandFlushConfigsPath[]         = "/sandflush_configs.json";
-    constexpr char SandFlushSettingsPath[]        = "/sandflush_settings.json";
+    constexpr char wifiSettingsPath[]            = "/cfg/wifi_settings.json";
+    constexpr char hotspotSettingsPath[]         = "/cfg/hotspot_settings.json";
+    constexpr char firebaseSettingsPath[]        = "/cfg/firebase_settings.json";
+    constexpr char schedulerConfigsPath[]        = "/cfg/scheduler_configs.json";
+    constexpr char gpioConfigsPath[]             = "/cfg/gpio_configs.json";
+    constexpr char signalRouterConfigsPath[]     = "/cfg/signal_router_configs.json";
+    constexpr char displaySettingsPath[]         = "/cfg/display_settings.json";
+    constexpr char thermostatConfigsPath[]       = "/cfg/thermostat_configs.json";
+    constexpr char fusionBusDeviceConfigsPath[]  = "/cfg/fusionbus_device_configs.json";
+    constexpr char timeSettingsPath[]             = "/cfg/time_settings.json";
+    constexpr char logDispatcherSettingsPath[]   = "/cfg/log_dispatcher_settings.json";
+    constexpr char fusionBusSettingsPath[]        = "/cfg/fusionbus_settings.json";
+    constexpr char sandFlushConfigsPath[]         = "/cfg/sandflush_configs.json";
+    constexpr char sandFlushSettingsPath[]        = "/cfg/sandflush_settings.json";
 }
 
 /**
@@ -57,7 +57,7 @@ ConfigurationRepository* ConfigurationRepository::getInstance()
  */
 std::optional<std::string> ConfigurationRepository::loadWifiSettings() const
 {
-    return storage.read(WifiSettingsPath);
+    return storage.read(wifiSettingsPath);
 }
 
 /**
@@ -68,7 +68,7 @@ std::optional<std::string> ConfigurationRepository::loadWifiSettings() const
  */
 bool ConfigurationRepository::saveWifiSettings(std::string_view data)
 {
-    return storage.write(WifiSettingsPath, data);
+    return storage.write(wifiSettingsPath, data);
 }
 
 /**
@@ -78,7 +78,7 @@ bool ConfigurationRepository::saveWifiSettings(std::string_view data)
  */
 std::optional<std::string> ConfigurationRepository::loadHotspotSettings() const
 {
-    return storage.read(HotspotSettingsPath);
+    return storage.read(hotspotSettingsPath);
 }
 
 /**
@@ -89,7 +89,7 @@ std::optional<std::string> ConfigurationRepository::loadHotspotSettings() const
  */
 bool ConfigurationRepository::saveHotspotSettings(std::string_view data)
 {
-    return storage.write(HotspotSettingsPath, data);
+    return storage.write(hotspotSettingsPath, data);
 }
 
 /**
@@ -99,7 +99,7 @@ bool ConfigurationRepository::saveHotspotSettings(std::string_view data)
  */
 std::optional<std::string> ConfigurationRepository::loadFirebaseSettings() const
 {
-    return storage.read(FirebaseSettingsPath);
+    return storage.read(firebaseSettingsPath);
 }
 
 /**
@@ -110,7 +110,7 @@ std::optional<std::string> ConfigurationRepository::loadFirebaseSettings() const
  */
 bool ConfigurationRepository::saveFirebaseSettings(std::string_view data)
 {
-    return storage.write(FirebaseSettingsPath, data);
+    return storage.write(firebaseSettingsPath, data);
 }
 
 /**
@@ -120,7 +120,7 @@ bool ConfigurationRepository::saveFirebaseSettings(std::string_view data)
  */
 std::optional<std::string> ConfigurationRepository::loadSchedulerConfigs() const
 {
-    return storage.read(SchedulerConfigsPath);
+    return storage.read(schedulerConfigsPath);
 }
 
 /**
@@ -131,7 +131,7 @@ std::optional<std::string> ConfigurationRepository::loadSchedulerConfigs() const
  */
 bool ConfigurationRepository::saveSchedulerConfigs(std::string_view data)
 {
-    return storage.write(SchedulerConfigsPath, data);
+    return storage.write(schedulerConfigsPath, data);
 }
 
 /**
@@ -141,7 +141,7 @@ bool ConfigurationRepository::saveSchedulerConfigs(std::string_view data)
  */
 std::optional<std::string> ConfigurationRepository::loadGpioConfigs() const
 {
-    return storage.read(GpioConfigsPath);
+    return storage.read(gpioConfigsPath);
 }
 
 /**
@@ -152,7 +152,7 @@ std::optional<std::string> ConfigurationRepository::loadGpioConfigs() const
  */
 bool ConfigurationRepository::saveGpioConfigs(std::string_view data)
 {
-    return storage.write(GpioConfigsPath, data);
+    return storage.write(gpioConfigsPath, data);
 }
 
 /**
@@ -162,7 +162,7 @@ bool ConfigurationRepository::saveGpioConfigs(std::string_view data)
  */
 std::optional<std::string> ConfigurationRepository::loadSignalRouterConfigs() const
 {
-    return storage.read(SignalRouterConfigsPath);
+    return storage.read(signalRouterConfigsPath);
 }
 
 /**
@@ -173,7 +173,7 @@ std::optional<std::string> ConfigurationRepository::loadSignalRouterConfigs() co
  */
 bool ConfigurationRepository::saveSignalRouterConfigs(std::string_view data)
 {
-    return storage.write(SignalRouterConfigsPath, data);
+    return storage.write(signalRouterConfigsPath, data);
 }
 
 /**
@@ -183,7 +183,7 @@ bool ConfigurationRepository::saveSignalRouterConfigs(std::string_view data)
  */
 std::optional<std::string> ConfigurationRepository::loadDisplaySettings() const
 {
-    return storage.read(DisplaySettingsPath);
+    return storage.read(displaySettingsPath);
 }
 
 /**
@@ -194,7 +194,7 @@ std::optional<std::string> ConfigurationRepository::loadDisplaySettings() const
  */
 bool ConfigurationRepository::saveDisplaySettings(std::string_view data)
 {
-    return storage.write(DisplaySettingsPath, data);
+    return storage.write(displaySettingsPath, data);
 }
 
 /**
@@ -204,7 +204,7 @@ bool ConfigurationRepository::saveDisplaySettings(std::string_view data)
  */
 std::optional<std::string> ConfigurationRepository::loadThermostatConfigs() const
 {
-    return storage.read(ThermostatConfigsPath);
+    return storage.read(thermostatConfigsPath);
 }
 
 /**
@@ -215,7 +215,7 @@ std::optional<std::string> ConfigurationRepository::loadThermostatConfigs() cons
  */
 bool ConfigurationRepository::saveThermostatConfigs(std::string_view data)
 {
-    return storage.write(ThermostatConfigsPath, data);
+    return storage.write(thermostatConfigsPath, data);
 }
 
 /**
@@ -225,7 +225,7 @@ bool ConfigurationRepository::saveThermostatConfigs(std::string_view data)
  */
 std::optional<std::string> ConfigurationRepository::loadFusionBusDeviceConfigs() const
 {
-    return storage.read(FusionBusDeviceConfigsPath);
+    return storage.read(fusionBusDeviceConfigsPath);
 }
 
 /**
@@ -236,7 +236,7 @@ std::optional<std::string> ConfigurationRepository::loadFusionBusDeviceConfigs()
  */
 bool ConfigurationRepository::saveFusionBusDeviceConfigs(std::string_view data)
 {
-    return storage.write(FusionBusDeviceConfigsPath, data);
+    return storage.write(fusionBusDeviceConfigsPath, data);
 }
 
 /**
@@ -246,7 +246,7 @@ bool ConfigurationRepository::saveFusionBusDeviceConfigs(std::string_view data)
  */
 std::optional<std::string> ConfigurationRepository::loadTimeSettings() const
 {
-    return storage.read(TimeSettingsPath);
+    return storage.read(timeSettingsPath);
 }
 
 /**
@@ -257,7 +257,7 @@ std::optional<std::string> ConfigurationRepository::loadTimeSettings() const
  */
 bool ConfigurationRepository::saveTimeSettings(std::string_view data)
 {
-    return storage.write(TimeSettingsPath, data);
+    return storage.write(timeSettingsPath, data);
 }
 
 /**
@@ -267,7 +267,7 @@ bool ConfigurationRepository::saveTimeSettings(std::string_view data)
  */
 std::optional<std::string> ConfigurationRepository::loadLogDispatcherSettings() const
 {
-    return storage.read(LogDispatcherSettingsPath);
+    return storage.read(logDispatcherSettingsPath);
 }
 
 /**
@@ -278,7 +278,7 @@ std::optional<std::string> ConfigurationRepository::loadLogDispatcherSettings() 
  */
 bool ConfigurationRepository::saveLogDispatcherSettings(std::string_view data)
 {
-    return storage.write(LogDispatcherSettingsPath, data);
+    return storage.write(logDispatcherSettingsPath, data);
 }
 
 /**
@@ -288,7 +288,7 @@ bool ConfigurationRepository::saveLogDispatcherSettings(std::string_view data)
  */
 std::optional<std::string> ConfigurationRepository::loadFusionBusSettings() const
 {
-    return storage.read(FusionBusSettingsPath);
+    return storage.read(fusionBusSettingsPath);
 }
 
 /**
@@ -299,7 +299,7 @@ std::optional<std::string> ConfigurationRepository::loadFusionBusSettings() cons
  */
 bool ConfigurationRepository::saveFusionBusSettings(std::string_view data)
 {
-    return storage.write(FusionBusSettingsPath, data);
+    return storage.write(fusionBusSettingsPath, data);
 }
 
 /**
@@ -309,7 +309,7 @@ bool ConfigurationRepository::saveFusionBusSettings(std::string_view data)
  */
 std::optional<std::string> ConfigurationRepository::loadSandFlushConfigs() const
 {
-    return storage.read(SandFlushConfigsPath);
+    return storage.read(sandFlushConfigsPath);
 }
 
 /**
@@ -320,7 +320,7 @@ std::optional<std::string> ConfigurationRepository::loadSandFlushConfigs() const
  */
 bool ConfigurationRepository::saveSandFlushConfigs(std::string_view data)
 {
-    return storage.write(SandFlushConfigsPath, data);
+    return storage.write(sandFlushConfigsPath, data);
 }
 
 /**
@@ -330,7 +330,7 @@ bool ConfigurationRepository::saveSandFlushConfigs(std::string_view data)
  */
 std::optional<std::string> ConfigurationRepository::loadSandFlushSettings() const
 {
-    return storage.read(SandFlushSettingsPath);
+    return storage.read(sandFlushSettingsPath);
 }
 
 /**
@@ -341,5 +341,5 @@ std::optional<std::string> ConfigurationRepository::loadSandFlushSettings() cons
  */
 bool ConfigurationRepository::saveSandFlushSettings(std::string_view data)
 {
-    return storage.write(SandFlushSettingsPath, data);
+    return storage.write(sandFlushSettingsPath, data);
 }
