@@ -41,12 +41,6 @@ WebApiService::WebApiService() : server(80), baseUrl("/api"), hotspotCred()
  */
 void WebApiService::init()
 {
-    // Serve HTML page to enter WiFi credentials
-    server.serveStatic("/", LittleFS, "/dist/")
-        .setDefaultFile("index.html")
-        .setCacheControl("max-age=0") // disable browser cache due to hash-free assets
-        .setAuthentication("admin", "12345654321");
-
     createEndpoint("/getCurrentTime", [](std::optional<uint64_t> id, std::string data) -> std::string
     {
         JsonDocument doc;
@@ -94,6 +88,13 @@ void WebApiService::init()
     createEndpoint<SchedulerItem>("/scheduler", SchedulerService::getInstance());
     createEndpoint<SignalRouterItem>("/signal", SignalRouterService::getInstance());
     createEndpoint("/files", FileExplorerService::getInstance());
+
+    // Serve HTML page to enter WiFi credentials
+    server.serveStatic("/", LittleFS, "/dist/")
+        .setDefaultFile("index.html")
+        .setCacheControl("max-age=0") // disable browser cache due to hash-free assets
+        .setAuthentication("admin", "12345654321");
+
     server.begin();
 }
 
