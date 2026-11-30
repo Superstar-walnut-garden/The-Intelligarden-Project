@@ -1,6 +1,7 @@
 #include "ThermostatService.hpp"
 #include "SignalRouterService.hpp"
 #include "SignalNameResolver.hpp"
+#include "ConfigurationRepository.hpp"
 
 /**
  * @brief initialize the instance of the ThermostatService to null
@@ -107,7 +108,7 @@ std::string ThermostatService::get(uint64_t id) const
  */
 void ThermostatService::storeAll()
 {
-    Configuration::getInstance()->setThermostatList(list.toJson());
+    ConfigurationRepository::getInstance()->saveThermostatConfigs(list.toJson());
 }
 
 /**
@@ -116,10 +117,7 @@ void ThermostatService::storeAll()
  */
 void ThermostatService::restoreAll()
 {
-    auto state = Configuration::getInstance()->getThermostatList();
-    if (state.empty())
-        return;
-    list.repopulateWith(state.c_str());
+    list.repopulateWith(ConfigurationRepository::getInstance()->loadThermostatConfigs().value_or("[]"));
 }
 
 std::string ThermostatService::getName() const

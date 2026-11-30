@@ -1,9 +1,9 @@
 #include "WebApiService.hpp"
-#include <SPIFFS.h>
+#include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <charconv>
 
-#include "Configuration.hpp"
+#include "ConfigurationRepository.hpp"
 #include "CentralizedSignalHubService.hpp"
 #include "SystemTimeService.hpp"
 #include "GpioService.hpp"
@@ -26,7 +26,7 @@
 WebApiService::WebApiService() : server(80), baseUrl("/api"), hotspotCred()
 {
     // Configure access point
-    hotspotCred.populateFromJson(Configuration::getInstance()->getHotspotCredentials());
+    restoreAll(); // restore (load) hotspot settings
     auto ssid = hotspotCred.getSsid();
     auto password = hotspotCred.getPassword();
     WiFi.softAP(ssid.c_str(), password.c_str());
@@ -41,12 +41,6 @@ WebApiService::WebApiService() : server(80), baseUrl("/api"), hotspotCred()
  */
 void WebApiService::init()
 {
-    // Serve HTML page to enter WiFi credentials
-    server.serveStatic("/", SPIFFS, "/dist/")
-        .setDefaultFile("index.html")
-        .setCacheControl("max-age=0") // disable browser cache due to hash-free assets
-        .setAuthentication("admin", "12345654321");
-
     createEndpoint("/getCurrentTime", [](std::optional<uint64_t> id, std::string data) -> std::string
     {
         JsonDocument doc;
@@ -94,6 +88,13 @@ void WebApiService::init()
     createEndpoint<SchedulerItem>("/scheduler", SchedulerService::getInstance());
     createEndpoint<SignalRouterItem>("/signal", SignalRouterService::getInstance());
     createEndpoint("/files", FileExplorerService::getInstance());
+
+    // Serve HTML page to enter WiFi credentials
+    server.serveStatic("/", LittleFS, "/dist/")
+        .setDefaultFile("index.html")
+        .setCacheControl("max-age=0") // disable browser cache due to hash-free assets
+        .setAuthentication("admin", "12345654321");
+
     server.begin();
 }
 
@@ -248,7 +249,7 @@ void WebApiService::createEndpoint(std::string uri, IConfigController<ItemType>*
  */
 void WebApiService::storeAll()
 {
-    Configuration::getInstance()->setHotspotCredentials(hotspotCred.toJson());
+    ConfigurationRepository::getInstance()->saveHotspotSettings(hotspotCred.toJson());
 }
 
 /**
@@ -257,7 +258,8 @@ void WebApiService::storeAll()
  */
 void WebApiService::restoreAll()
 {
-    hotspotCred.populateFromJson(Configuration::getInstance()->getHotspotCredentials());
+    hotspotCred.populateFromJson(ConfigurationRepository::getInstance()
+        ->loadHotspotSettings().value_or("{\"ssid\": \"Inteligarden-dev\", \"password\": \"\"}"));
 }
 
 /**

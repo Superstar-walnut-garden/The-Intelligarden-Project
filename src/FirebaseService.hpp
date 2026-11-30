@@ -5,7 +5,6 @@
 #include "FirebaseServiceConfig.hpp"
 #include "SystemTimeService.hpp"
 #include "IObserver.hpp"
-#include "Configuration.hpp"
 #include "TempSensorService.hpp"
 #include "SystemMaintainer.hpp"
 #include "IResourcePersistenceService.hpp"

@@ -6,6 +6,7 @@
 #include "esp_rom_gpio.h"
 #include "soc/uart_periph.h"
 #include "driver/uart.h"
+#include "ConfigurationRepository.hpp"
 
 /**
  * @brief Initialize the instance of the TempSensorService to null.
@@ -386,12 +387,12 @@ void TempSensorService::obtainOneWireDevices()
  */
 void TempSensorService::storeAll()
 {
-    auto *cfg = Configuration::getInstance();
-    cfg->setRegisteredTempSensorList(sensorList.toJson([](const FusionBusItem *item) -> bool
+    auto *cfg = ConfigurationRepository::getInstance();
+    cfg->saveFusionBusDeviceConfigs(sensorList.toJson([](const FusionBusItem *item) -> bool
     {
         return !(item->getName().empty()); // filter out non-registered items (items without a name)
     }));
-    cfg->setTempSensorConfig(config.toJson());
+    cfg->saveFusionBusSettings(config.toJson());
 }
 
 /**
@@ -400,15 +401,9 @@ void TempSensorService::storeAll()
  */
 void TempSensorService::restoreAll()
 {
-    auto *cfg = Configuration::getInstance();
-
-    auto state = cfg->getRegisteredTempSensorList();
-    if (!state.empty())
-        sensorList.repopulateWith(state);
-
-    auto cfgJson = cfg->getTempSensorConfig();
-    if (!cfgJson.empty())
-        config.populateFromJson(cfgJson);
+    auto *cfg = ConfigurationRepository::getInstance();
+    sensorList.repopulateWith(cfg->loadFusionBusDeviceConfigs().value_or("[]"));
+    config.populateFromJson(cfg->loadFusionBusSettings().value_or("{}"));
 }
 
 /**

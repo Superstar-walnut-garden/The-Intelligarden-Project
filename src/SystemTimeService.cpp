@@ -1,5 +1,5 @@
 #include "SystemTimeService.hpp"
-#include "Configuration.hpp"
+#include "ConfigurationRepository.hpp"
 
 /**
  * @brief instance initialization for the singleton pattern
@@ -248,7 +248,7 @@ void SystemTimeService::updateConfig(SystemTimeConfig newConfig)
  */
 void SystemTimeService::storeAll()
 {
-    Configuration::getInstance()->setTimeConfig(currentConfigData.toJson());   
+    ConfigurationRepository::getInstance()->saveTimeSettings(currentConfigData.toJson());   
 }
 
 /**
@@ -257,10 +257,7 @@ void SystemTimeService::storeAll()
  */
 void SystemTimeService::restoreAll()
 {
-    auto state = Configuration::getInstance()->getTimeConfig();
-    if (state.empty())
-        return;
-    currentConfigData.populateFromJson(state);
+    currentConfigData.populateFromJson(ConfigurationRepository::getInstance()->loadTimeSettings().value_or("{}"));
 }
 
 /**

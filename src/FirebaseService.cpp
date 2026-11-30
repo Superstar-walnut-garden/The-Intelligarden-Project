@@ -1,7 +1,7 @@
 #include "FirebaseService.hpp"
 #include "addons/TokenHelper.h"
 #include "addons/RTDBHelper.h"
-#include "Configuration.hpp"
+#include "ConfigurationRepository.hpp"
 
 /**
  * @brief Singleton instance of the FirebaseService class.
@@ -26,7 +26,7 @@ FirebaseService* FirebaseService::getInstance()
  */
 FirebaseService::FirebaseService(): signupOK(false), firebaseOK(false), updateTimestamp(-1), firebaseAbnormalityID(-1), fbData()
 {
-    this->fbData.populateFromJson(Configuration::getInstance()->getFirebaseData());
+    restoreAll();
 }
 
 /**
@@ -151,7 +151,7 @@ void FirebaseService::update(SystemTimeService *systemTime)
  */
 void FirebaseService::storeAll()
 {
-    Configuration::getInstance()->setFirebaseData(fbData.toJson());
+    ConfigurationRepository::getInstance()->saveFirebaseSettings(fbData.toJson());
 }
 
 /**
@@ -160,7 +160,7 @@ void FirebaseService::storeAll()
  */
 void FirebaseService::restoreAll()
 {
-    fbData.populateFromJson(Configuration::getInstance()->getFirebaseData());
+    this->fbData.populateFromJson(ConfigurationRepository::getInstance()->loadFirebaseSettings().value_or("{}"));
 }
 
 /**

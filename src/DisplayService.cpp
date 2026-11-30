@@ -2,6 +2,7 @@
 #include "DisplayConfig.hpp"
 #include "../EnumCrafter.hpp"
 #include <Wire.h>
+#include "ConfigurationRepository.hpp"
 
 /**
  * @brief Singleton instance of the DisplayService class.
@@ -14,7 +15,7 @@ DisplayService* DisplayService::instance = nullptr;
  * 
  */
 DisplayService::DisplayService()
-    : displayConfig(Configuration::getInstance()->getDisplayConfig()), oled(U8G2_R0, U8X8_PIN_NONE, 22, 21), text("Booting up..."), charLcd(63, 2, 16), displayAvailable(false)
+    : displayConfig(ConfigurationRepository::getInstance()->loadDisplaySettings().value_or("{\"type\": \"None\"}")), oled(U8G2_R0, U8X8_PIN_NONE, 22, 21), text("Booting up..."), charLcd(63, 2, 16), displayAvailable(false)
 {
     restoreAll(); // Restore the display configuration from persistent storage
     Serial.println(("display type: " + std::string(EnumCrafter::toString(displayConfig.getDisplayType()))).c_str());
@@ -173,7 +174,7 @@ std::string DisplayService::getConfig()
  */
 void DisplayService::storeAll()
 {
-    Configuration::getInstance()->setDisplayConfig(displayConfig.toJson());
+    ConfigurationRepository::getInstance()->saveDisplaySettings(displayConfig.toJson());
 }
 
 /**
@@ -182,9 +183,5 @@ void DisplayService::storeAll()
  */
 void DisplayService::restoreAll()
 {
-    auto json = Configuration::getInstance()->getDisplayConfig();
-    if (!json.empty())
-        displayConfig.populateFromJson(json);
-    else
-        Serial.println("No display configuration found, using default.");
+    displayConfig.populateFromJson(ConfigurationRepository::getInstance()->loadDisplaySettings().value_or("{\"type\": \"None\"}"));
 }

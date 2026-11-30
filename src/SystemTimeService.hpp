@@ -4,7 +4,6 @@
 #include <time.h>
 #include <NTPClient.h>
 #include <rom/rtc.h>
-#include <SPIFFS.h>
 #include <WiFiUdp.h>
 #include "Subject.hpp"
 #include <bitset>

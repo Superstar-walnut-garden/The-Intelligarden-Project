@@ -1,5 +1,5 @@
 #include "SandFlushService.hpp"
-#include "Configuration.hpp"
+#include "ConfigurationRepository.hpp"
 #include <ArduinoJson.h>
 #include "SignalRouterService.hpp"
 #include "SignalNameResolver.hpp"
@@ -270,7 +270,7 @@ void SandFlushService::update(uint64_t id, std::string json)
  */
 void SandFlushService::storeAll()
 {
-    Configuration::getInstance()->setSandFlush(list.toJson());
+    ConfigurationRepository::getInstance()->saveSandFlushConfigs(list.toJson());
 }
 
 /**
@@ -279,9 +279,7 @@ void SandFlushService::storeAll()
  */
 void SandFlushService::restoreAll() 
 {
-    auto data = Configuration::getInstance()->getSandFlush();
-    if (data.empty()) return;
-        list.repopulateWith(data);
+    list.repopulateWith(ConfigurationRepository::getInstance()->loadSandFlushConfigs().value_or("{}"));
 }
 
 /**

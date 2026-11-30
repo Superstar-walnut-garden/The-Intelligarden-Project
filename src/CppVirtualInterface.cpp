@@ -8,7 +8,7 @@
 
 #include <NTPClient.h>
 #include <rom/rtc.h>
-#include <SPIFFS.h>
+#include <LittleFS.h>
 
 #include "WifiService.hpp"
 #include "SystemTimeService.hpp"
@@ -32,14 +32,15 @@
 #include "SpiMicroSd.hpp"
 #include "LogDispatcherService.hpp"
 #include "SandFlushService.hpp"
+#include "ConfigurationRepository.hpp"
 
 
 int virtualMain()
 {
     delay(500); // delay for hardware stablization
     pinMode(25, OUTPUT);
-    if (!SPIFFS.begin(true))
-        Serial.println("Fatal Error: An Error has occurred while mounting SPIFFS!");
+    if (!LittleFS.begin(true))
+        Serial.println("Fatal Error: An Error has occurred while mounting LittleFS!");
     auto &systemMaintainer = SystemMaintainer::getInstance();
     systemMaintainer.start();
     systemMaintainer.refreshCycleTime(); // software implemented watchdog
@@ -47,7 +48,7 @@ int virtualMain()
     auto *webApiManager = new WebApiService();
     delay(500); // waiting utill reaching system stability
     auto *systemTime = SystemTimeService::getInstance();
-    auto *configuration = Configuration::getInstance();
+    auto *configuration = ConfigurationRepository::getInstance();
     auto *display = DisplayService::getInstance();
     auto *fbm = FirebaseService::getInstance();;
     auto *scheduler = SchedulerService::getInstance();
@@ -130,7 +131,7 @@ int virtualMain()
         ioManager->syncHardware();
         sandFlush->loop();
         Serial.printf("Free Heap: %d bytes\n", ESP.getFreeHeap());
-        Serial.printf("Free Flash: %d bytes\n", SPIFFS.totalBytes() - SPIFFS.usedBytes());
+        Serial.printf("Free Flash: %d bytes\n", LittleFS.totalBytes() - LittleFS.usedBytes());
         if(storage->isReady())
             Serial.printf("Free SD Card: %d bytes\n", storage->getRemainingCapacity());
 
