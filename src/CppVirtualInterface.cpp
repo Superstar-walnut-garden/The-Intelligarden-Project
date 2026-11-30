@@ -8,7 +8,7 @@
 
 #include <NTPClient.h>
 #include <rom/rtc.h>
-#include <SPIFFS.h>
+#include <LittleFS.h>
 
 #include "WifiService.hpp"
 #include "SystemTimeService.hpp"
@@ -39,8 +39,8 @@ int virtualMain()
 {
     delay(500); // delay for hardware stablization
     pinMode(25, OUTPUT);
-    if (!SPIFFS.begin(true))
-        Serial.println("Fatal Error: An Error has occurred while mounting SPIFFS!");
+    if (!LittleFS.begin(true))
+        Serial.println("Fatal Error: An Error has occurred while mounting LittleFS!");
     auto &systemMaintainer = SystemMaintainer::getInstance();
     systemMaintainer.start();
     systemMaintainer.refreshCycleTime(); // software implemented watchdog
@@ -131,7 +131,7 @@ int virtualMain()
         ioManager->syncHardware();
         sandFlush->loop();
         Serial.printf("Free Heap: %d bytes\n", ESP.getFreeHeap());
-        Serial.printf("Free Flash: %d bytes\n", SPIFFS.totalBytes() - SPIFFS.usedBytes());
+        Serial.printf("Free Flash: %d bytes\n", LittleFS.totalBytes() - LittleFS.usedBytes());
         if(storage->isReady())
             Serial.printf("Free SD Card: %d bytes\n", storage->getRemainingCapacity());
 

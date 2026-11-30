@@ -1,7 +1,7 @@
 
 #include "ConfigurationRepository.hpp"
 
-#include <SPIFFS.h>
+#include <LittleFS.h>
 
 namespace
 {
@@ -28,7 +28,7 @@ namespace
  * LittleFS or SPIFFS must be mounted before accessing the repository.
  */
 ConfigurationRepository::ConfigurationRepository()
-    : storage(SPIFFS) { }
+    : storage(LittleFS) { }
 
 /**
  * @brief Singleton instance

@@ -1,5 +1,5 @@
 #include "WebApiService.hpp"
-#include <SPIFFS.h>
+#include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <charconv>
 
@@ -42,7 +42,7 @@ WebApiService::WebApiService() : server(80), baseUrl("/api"), hotspotCred()
 void WebApiService::init()
 {
     // Serve HTML page to enter WiFi credentials
-    server.serveStatic("/", SPIFFS, "/dist/")
+    server.serveStatic("/", LittleFS, "/dist/")
         .setDefaultFile("index.html")
         .setCacheControl("max-age=0") // disable browser cache due to hash-free assets
         .setAuthentication("admin", "12345654321");
