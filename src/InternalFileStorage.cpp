@@ -49,7 +49,7 @@ std::optional<std::string> InternalFileStorage::read(std::string_view path) cons
 /**
  * @brief Writes data to a file.
  *
- * Skips the write operation if the existing contents are identical.
+ * Creates the file if it does not exist and skips writing if the contents are unchanged.
  *
  * @param path Path to the file.
  * @param data Data to write.
@@ -63,7 +63,7 @@ bool InternalFileStorage::write(std::string_view path, std::string_view data)
         return true;
 
     const std::string filePath(path);
-    File file = filesystem.open(filePath.c_str(), FILE_WRITE);
+    File file = filesystem.open(filePath.c_str(), FILE_WRITE, true);
 
     if (!file or file.isDirectory())
         return false;
