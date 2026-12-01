@@ -34,10 +34,95 @@ FileExplorerService::FileExplorerService(): storage(SpiMicroSd::getInstance())
  * @param path The path to the file or directory.
  * @return std::string JSON string representation of the file or directory information.
  */
+
 std::string FileExplorerService::get(std::string path)
 {
-    return storage->readFile(path);
+    // auto lockedFs = storage->lockFS();
+    auto& filesystem = storage->getFS();
+
+    if (path.size() > 1 and path.back() == '/')
+        path.pop_back();
+
+    File file = filesystem.open(path.c_str(), FILE_READ);
+
+    if (!file)
+    {
+        JsonDocument doc;
+        doc["path"] = path;
+        doc["error"] = "Failed to open path";
+
+        std::string result;
+        serializeJson(doc, result);
+        return result;
+    }
+
+    if (!file.isDirectory())
+    {
+        std::string content;
+        content.reserve(file.size());
+
+        char buffer[256];
+
+        while (file.available())
+        {
+            const size_t bytesRead = file.read(
+                reinterpret_cast<uint8_t*>(buffer),
+                sizeof(buffer)
+            );
+
+            if (bytesRead == 0)
+                break;
+
+            content.append(buffer, bytesRead);
+        }
+
+        file.close();
+        return content;
+    }
+
+    JsonDocument doc;
+    JsonObject root = doc.to<JsonObject>();
+
+    root["path"] = path;
+    root["isDirectory"] = true;
+
+    JsonArray entries = root["entries"].to<JsonArray>();
+
+    File entry;
+
+    while (entry = file.openNextFile())
+    {
+        JsonObject item = entries.add<JsonObject>();
+
+        std::string name = entry.name();
+        const auto separator = name.find_last_of('/');
+
+        if (separator != std::string::npos)
+            name = name.substr(separator + 1);
+
+        std::string entryPath = path;
+
+        if (entryPath != "/")
+            entryPath += '/';
+
+        entryPath += name;
+
+        item["name"] = name;
+        item["path"] = entryPath;
+        item["isDirectory"] = entry.isDirectory();
+        item["size"] = entry.size();
+
+        entry.close();
+    }
+
+    file.close();
+
+    std::string result;
+    serializeJson(doc, result);
+
+    return result;
 }
+
 
 /**
  * @brief Get the list of files and directories in JSON format.
@@ -46,48 +131,5 @@ std::string FileExplorerService::get(std::string path)
  */
 std::string FileExplorerService::getAll()
 {
-    JsonDocument doc;
-    JsonObject root = doc.to<JsonObject>();
-    root["path"] = "/";
-
-    auto ensureTrailingSlash = [](const std::string& p) {
-        if (p.empty()) return std::string("/");
-        if (p.back() == '/') return p;
-        return p + '/';
-    };
-
-    std::function<void(const std::string&, JsonObject)> recurse;
-    recurse = [&](const std::string& currentPath, JsonObject parentObj)
-    {
-        JsonArray foldersArray = parentObj.createNestedArray("folders");
-        JsonArray filesArray   = parentObj.createNestedArray("files");
-
-        auto list = storage->listEntries(currentPath);
-        for (const auto& entry : list)
-        {
-            std::string fullPath = ensureTrailingSlash(currentPath) + entry.name;
-
-            if (entry.isDirectory)
-            {
-                JsonObject folderObj = foldersArray.createNestedObject();
-                folderObj["name"] = entry.name;       // raw string
-                folderObj["path"] = fullPath;         // raw string
-                recurse(fullPath, folderObj);         // recurse into folder
-            }
-            else
-            {
-                JsonObject fileObj = filesArray.createNestedObject();
-                fileObj["name"] = entry.name;         // raw string
-                fileObj["path"] = fullPath;           // raw string
-                fileObj["size"] = storage->getFileSize(fullPath);
-                // fileObj["lastModified"] = storage->getLastModified(fullPath);
-            }
-        }
-    };
-
-    recurse("/", root);
-
-    std::string output;
-    serializeJson(doc, output);
-    return output;
+    return "[]";
 };
