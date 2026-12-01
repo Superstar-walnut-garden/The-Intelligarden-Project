@@ -19,7 +19,19 @@ public:
         if(itemName.empty())
             itemName = "untitled";
         
-        return subsystem + "/" + itemName + "-id(" + id + ")" + "/" + currentDate + "(" + std::to_string(index) + ")" + ".json";
+        // sanitize item name from unexpected characters
+        std::replace_if(itemName.begin(), itemName.end(), [](unsigned char c) 
+        {
+            return c < 32 or c == '/' or c == '\\' or c == ':' or c == '*' or
+                c == '?' or c == '"' or c == '<' or c == '>' or c == '|';
+        }, '-');
+
+        std::replace(itemName.begin(), itemName.end(), ' ', '-');
+
+        if (itemName == "." or itemName == "..")
+            itemName.insert(itemName.begin(), '_');
+
+        return subsystem + "/" + itemName + "-id_" + id + "/" + currentDate + "/" + std::to_string(index) + ".json";
     }
     static std::string buildTimestamp() 
     {
@@ -69,7 +81,7 @@ private:
         std::tm* localTime = std::localtime(&now);          // Convert to local time
 
         std::ostringstream oss;
-        oss << std::put_time(localTime, "%Y-%m-%d");        // Format as YYYY-MM-DD
+        oss << std::put_time(localTime, "%Y/%m/%d");        // Format as YYYY/MM/DD (so year, month and day would become like nested directories)
         return oss.str();
     }
 

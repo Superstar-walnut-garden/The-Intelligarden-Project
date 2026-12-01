@@ -14,6 +14,7 @@ public:
     size_t getMaxCapacity() const override;
     size_t getRemainingCapacity() const override;
     std::vector<FileInfo> listEntries(const std::string& path) const override;
+    FS& getFS() override;
 
 private:
     SpiMicroSd();

@@ -294,3 +294,8 @@ std::vector<FileInfo> SpiMicroSd::listEntries(const std::string& path) const
     dir.close();
     return entries;
 }
+
+FS& SpiMicroSd::getFS()
+{
+    return SD;
+}
