@@ -2,10 +2,10 @@
 
 #include "BaseItem.hpp"
 #include "SignalCompatibleBaseItem.hpp"
-#include "ILoggableItem.hpp"
+#include "LoggableItem.hpp"
 #include <string>
 
-class FusionBusItem : public SignalCompatibleBaseItem, public ILoggableItem
+class FusionBusItem : public SignalCompatibleBaseItem, public LoggableItem
 {
 public:
     enum class DeviceType
