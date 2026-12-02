@@ -4,9 +4,9 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include "ILoggableItem.hpp"
+#include "LoggableItem.hpp"
 
-class SandFlushItem : public SignalCompatibleBaseItem, public ILoggableItem
+class SandFlushItem : public BaseItem, public ISignalCompatibleItem, public LoggableItem
 {
 public:
     enum class OperatingState {Idle, Filtering, Backwashing};
@@ -60,9 +60,10 @@ public:
     std::string getName() const override { return BaseItem::getName(); }
     uint64_t getId() const override { return BaseItem::getId(); }
     uint64_t getInterval() const override { return 0; }
-    bool logOnlyOnChange() const override { return true; }
-    std::string getData() const override { return "";};
-    bool isLoggingEnabled() const override { return false;};
+    bool logOnlyOnChange() const override { return false; }
+    std::string getData() const override { return ""; }
+    bool isLoggingEnabled() const override { return true; }
+    bool logOnlyOnRequest() const override { return true; }
 
     std::chrono::steady_clock::time_point backwashStartTime;
     std::chrono::steady_clock::time_point filtrationStartTime;

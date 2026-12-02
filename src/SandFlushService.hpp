@@ -9,14 +9,16 @@
 #include "IResourceController.hpp"
 #include "ISignalCompatibleService.hpp"
 #include "IResourcePersistenceService.hpp"
+#include "ILoggableService.hpp"
 
-class SandFlushService: public IResourceController<SandFlushItem>, public IResourcePersistenceService, public ISignalCompatibleService
+class SandFlushService: public IResourceController<SandFlushItem>, public IResourcePersistenceService, public ISignalCompatibleService, public ILoggableService
 {
 public:
     static SandFlushService* getInstance();
 
     std::string getName() const override { return "SandFlush"; }
     std::vector<ISignalCompatibleItem *> getSignalCompatibleItems() override;
+    std::vector<ILoggableItem *> getLoggableItems() const override;
     void loop();
 
     std::string getAll() const override;

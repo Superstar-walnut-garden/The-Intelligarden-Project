@@ -63,7 +63,7 @@ void LogDispatcherService::loop()
             {
                 int fileRotationCount = 0;
                 do // try to find a suitable file to log into
-                {                
+                {
                     std::string path = config.getBasePath() + "/" + LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount++);
                     if(storage->getFileSize(path) < config.getMaxFileSizeBytes()) // check file size limit
                     {
@@ -71,13 +71,23 @@ void LogDispatcherService::loop()
                         auto fileContents = storage->readFile(path); // read existing file (to keep previous logs)
                         JsonDocument doc, nested;
                         deserializeJson(doc, fileContents);
-                        if (!deserializeJson(nested, item->getData())) // if data is valid JSON and deserialized successfully
+                        auto addNewLogEntry = [&]()
                         {
-                            auto addNewLogEntry = [&]()
+                            fileUpdated = true;
+                            doc[LogUtils::buildTimestamp()] = nested; // add new log entry with current timestamp
+                        };
+                        if(item->logOnlyOnRequest())
+                        {
+                            if(auto data = item->takeLogRequest())
                             {
-                                fileUpdated = true;
-                                doc[LogUtils::buildTimestamp()] = nested; // add new log entry with current timestamp
-                            };
+                                if (!deserializeJson(nested, data.value()))
+                                {
+                                    addNewLogEntry();
+                                }
+                            }
+                        }
+                        else if (!deserializeJson(nested, item->getData())) // if data is valid JSON and deserialized successfully
+                        {
                             auto lastEntry = JsonUtils::getLastEntry(doc);
                             if(lastEntry) // if there is a last entry (a data point already logged for this day).
                             {

@@ -80,7 +80,7 @@ int virtualMain()
 
     logDispatcher->attachLoggableService(temperature);
     logDispatcher->attachLoggableService(ioManager);
-    // logDispatcher->attachLoggableService(sandFlush);
+    logDispatcher->attachLoggableService(sandFlush);
 
     display->drawUI();
     systemMaintainer.refreshCycleTime(); // software implemented watchdog

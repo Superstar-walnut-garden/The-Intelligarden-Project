@@ -15,7 +15,7 @@
  * registers callback handlers for reading and writing configuration data.
  */
 SandFlushItem::SandFlushItem()
-    : SignalCompatibleBaseItem(),
+    : BaseItem(),
       valveDelay(0),
       parallelFilterCount(0),
       minFlushInterval(0),
