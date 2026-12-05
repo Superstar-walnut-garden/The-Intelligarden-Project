@@ -9,6 +9,12 @@
 class ILoggableItem
 {
 public:
+    struct LogRequest
+    {
+        std::chrono::system_clock::time_point timestamp;
+        std::string data;
+    };
+
     virtual std::string getName() const = 0;
     virtual uint64_t getId() const = 0;
     virtual uint64_t getInterval() const = 0;
@@ -16,7 +22,7 @@ public:
     virtual bool logOnlyOnRequest() const = 0;
     virtual std::string getData() const = 0;
     virtual bool isLoggingEnabled() const = 0;
-    virtual std::optional<std::string> takeLogRequest() = 0;
+    virtual std::optional<LogRequest> takeLogRequest() = 0;
 
     virtual ~ILoggableItem() = default; // this line is super important. Never forget it!
 };

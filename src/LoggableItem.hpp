@@ -6,21 +6,24 @@
 class LoggableItem : public ILoggableItem
 {
 public:
-    virtual std::optional<std::string> takeLogRequest() override
+    virtual std::optional<LogRequest> takeLogRequest() override
     {
-        return std::exchange(logData, std::nullopt);
+        return std::exchange(logRequest, std::nullopt);
     }
     virtual bool logOnlyOnRequest() const override 
     {
         return false; 
     }
-    void requestLog(std::string logData) // add timepoint here!!!
+    void requestLog(std::string_view data)
     {
-        this->logData = logData;
+        logRequest = LogRequest {
+            std::chrono::system_clock::now(), 
+            std::string(data)
+        };
     }
 
 protected:
 
 private:
-    std::optional<std::string> logData = std::nullopt;
+    std::optional<LogRequest> logRequest = std::nullopt;
 };  
