@@ -65,59 +65,71 @@ void LogDispatcherService::loop()
                 do // try to find a suitable file to log into
                 {
                     std::string path = config.getBasePath() + "/" + LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount++);
+                    std::string nextPath = config.getBasePath() + "/" + LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount);
+                    if(storage->fileExists(nextPath)) continue; // skip to the latest file rotation
                     if(storage->getFileSize(path) < config.getMaxFileSizeBytes()) // check file size limit
                     {
-                        bool fileUpdated = false;
+                        bool dataUpdated = false;
                         auto fileContents = storage->readFile(path); // read existing file (to keep previous logs)
-                        JsonDocument doc, nested;
+                        JsonDocument doc;
                         deserializeJson(doc, fileContents);
-                        auto addNewLogEntry = [&]()
+                        if (doc.isNull())
+                            doc.to<JsonArray>();
+
+                        auto addNewLogEntry = [&dataUpdated, &doc](const std::string& logData, std::chrono::_V2::system_clock::time_point timestamp = std::chrono::system_clock::now())
                         {
-                            fileUpdated = true;
-                            doc[LogUtils::buildTimestamp()] = nested; // add new log entry with current timestamp
+                            JsonDocument nestedData;
+                            JsonObject entry = doc.add<JsonObject>();
+                            entry["timestamp"] = std::chrono::system_clock::to_time_t(timestamp);
+                            entry["localTime"] = LogUtils::formatTime(timestamp);
+                            entry["date"] = LogUtils::formatDate(timestamp);
+                            
+                            if (deserializeJson(nestedData, logData))
+                                entry["data"] = logData;
+                            else
+                                entry["data"].set(nestedData);
+
+                            dataUpdated = true;
                         };
                         if(item->logOnlyOnRequest())
                         {
                             if(auto data = item->takeLogRequest())
                             {
-                                if (!deserializeJson(nested, data.value()))
-                                {
-                                    addNewLogEntry();
-                                }
-                            }
-                        }
-                        else if (!deserializeJson(nested, item->getData())) // if data is valid JSON and deserialized successfully
-                        {
-                            auto lastEntry = JsonUtils::getLastEntry(doc);
-                            if(lastEntry) // if there is a last entry (a data point already logged for this day).
-                            {
-                                // compare their timestamps and based on the interval decide whether to log or not
-                                auto lastTimestamp = LogUtils::parseTimestamp(lastEntry->key);
-                                auto currentTimestamp = LogUtils::parseTimestamp(LogUtils::buildTimestamp());
-                                auto interval = std::chrono::seconds(item->getInterval());
-                                if(currentTimestamp - lastTimestamp >= interval) // if should log now (based on interval)
-                                {
-                                    if(item->logOnlyOnChange())
-                                    {
-                                        // compare last logged value with current value
-                                        JsonDocument lastValueDoc, currentValueDoc;
-                                        deserializeJson(lastValueDoc, lastEntry->value);
-                                        deserializeJson(currentValueDoc, item->getData());
-                                        if(!JsonUtils::jsonEquals(lastValueDoc.as<JsonObject>(), currentValueDoc.as<JsonObject>()))
-                                            addNewLogEntry();
-                                    }
-                                    else
-                                        addNewLogEntry();
-                                } // else do not log (interval not reached)
-                            }
-                            else
-                            {
-                                addNewLogEntry();
+                                addNewLogEntry(data.value().data, data.value().timestamp);
                             }
                         }
                         else
-                            Serial.println("error: logDispatcherService: Failed to parse JSON");
-                        if(fileUpdated)
+                        {
+                            if(!(doc.isNull() or doc.size() == 0))
+                            {
+                                auto lastEntry = doc.as<JsonArrayConst>()[doc.as<JsonArrayConst>().size() - 1].as<JsonObjectConst>();
+                                if(lastEntry) // if there is a last entry (a data point already logged for this day).
+                                {
+                                    // compare their timestamps and based on the interval decide whether to log or not
+                                    const auto lastTimestamp = std::chrono::system_clock::time_point{std::chrono::seconds{lastEntry["timestamp"].as<int64_t>()}};
+                                    const auto currentTimestamp = std::chrono::system_clock::now();
+                                    const auto interval = std::chrono::seconds{item->getInterval()};
+                                    const auto elapsed = currentTimestamp - lastTimestamp;
+                                    if(elapsed >= interval) // Should log now (based on interval)
+                                    {
+                                        if(item->logOnlyOnChange())
+                                        {
+                                            // compare last logged value with current value
+                                            JsonDocument newData;
+                                            if (!deserializeJson(newData, item->getData()) and lastEntry["data"] != newData)
+                                                addNewLogEntry(item->getData());
+                                        }
+                                        else
+                                            addNewLogEntry(item->getData());
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                addNewLogEntry(item->getData());
+                            }
+                        }
+                        if(dataUpdated)
                         {
                             serializeJson(doc, fileContents); // serialize back to string
                             storage->writeFile(path, fileContents); // write updated contents back to file
