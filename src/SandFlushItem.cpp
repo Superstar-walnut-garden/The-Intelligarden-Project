@@ -15,7 +15,7 @@
  * registers callback handlers for reading and writing configuration data.
  */
 SandFlushItem::SandFlushItem()
-    : SignalCompatibleBaseItem(),
+    : BaseItem(),
       valveDelay(0),
       parallelFilterCount(0),
       minFlushInterval(0),
@@ -39,7 +39,8 @@ SandFlushItem::SandFlushItem()
       startupDelay(0),
       triggerMode(TriggerMode::DP),
       operatingState(OperatingState::Idle),
-      pressureSensorId(0)
+      pressureSensorId(0),
+      loggingEnabled(false)
 {
     registerToJsonCallback([this](JsonDocument &json) -> void
     {
@@ -54,6 +55,7 @@ SandFlushItem::SandFlushItem()
         json["triggerMode"] = EnumCrafter::toString(this->triggerMode);
         json["pressureSensorId"] = std::to_string(this->pressureSensorId);
         json["startupDelay"] = this->startupDelay;
+        json["loggingEnabled"] = this->loggingEnabled;
 
         //runtime live parameters
         json["dp"] = this->dp;
@@ -83,6 +85,7 @@ SandFlushItem::SandFlushItem()
         this->triggerMode = EnumCrafter::parse<TriggerMode>(json["triggerMode"]).value_or(this->triggerMode);
         this->pressureSensorId = std::stoull(json["pressureSensorId"].as<std::string>());
         this->startupDelay = json["startupDelay"].as<long int>(); // seconds
+        this->loggingEnabled = json["loggingEnabled"].as<bool>();
 
         // runtime live parameters (do nothing with them!!!)
         this->dp;

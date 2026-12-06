@@ -207,6 +207,16 @@ void SandFlushService::determineStatusofItems()
             }
             else // total backwash sequence finished successfully
             {
+                JsonDocument doc;
+                doc["event"] = "backwash success";
+                doc["filtering accumulated time"] = item->getFiltrationElapsedTimeSinceBackwash();
+                doc["sequence"] = item->isFlushSequenceReversed() ? "Reversed" : "Normal";
+                doc["trigger"] = item->isBackwashTriggeredManually() ? "Manual" : "Auto";
+
+                std::string data;
+                serializeJson(doc, data);
+                item->requestLog(std::move(data)); // request to log the successful backwash
+
                 if(item->isSwitchSequence()) // if switch sequence is enabled
                     item->setFlushSequenceReversed(!item->isFlushSequenceReversed()); // toggle reversed sequence
                 item->setBackwashTriggeredManually(false);
@@ -311,6 +321,16 @@ std::string SandFlushService::get(uint64_t id) const
 std::vector<ISignalCompatibleItem *> SandFlushService::getSignalCompatibleItems()
 {
     return list.getAllAs<ISignalCompatibleItem>();
+}
+
+/**
+ * @brief Get a temporary view of loggable items.
+ * 
+ * @return std::vector<std::unique_ptr<ILoggableItem>> The list of loggable items.
+ */
+std::vector<ILoggableItem *> SandFlushService::getLoggableItems() const
+{
+    return list.getAllAs<ILoggableItem>();
 }
 
 /**
