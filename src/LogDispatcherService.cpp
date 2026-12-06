@@ -51,94 +51,149 @@ void LogDispatcherService::attachLoggableService(ILoggableService* service)
  * 
  * This function iterates through all attached loggable services and processes their loggable items.
  */
+
 void LogDispatcherService::loop()
 {
     determineStatus();
-    if(config.getStatus() == LogDispatcherStatus::Running) // only log if status is Running (everything is ok)
+
+    if (config.getStatus() != LogDispatcherStatus::Running)
+        return;
+
+    for (const auto& service : loggableServices)
     {
-        for (const auto& service : loggableServices) // iterate through services
+        auto items = service->getLoggableItems();
+
+        for (const auto& item : items)
         {
-            auto items = service->getLoggableItems();
-            for (const auto& item : items) // iterate through loggable items
+            int fileRotationCount = 0;
+
+            do
             {
-                int fileRotationCount = 0;
-                do // try to find a suitable file to log into
+                const auto path = config.getBasePath() + "/" +
+                    LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount);
+
+                const auto nextPath = config.getBasePath() + "/" +
+                    LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount + 1);
+
+                // Skip older rotations and move to the latest one.
+                if (storage->fileExists(nextPath))
                 {
-                    std::string path = config.getBasePath() + "/" + LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount++);
-                    std::string nextPath = config.getBasePath() + "/" + LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount);
-                    if(storage->fileExists(nextPath)) continue; // skip to the latest file rotation
-                    if(storage->getFileSize(path) < config.getMaxFileSizeBytes()) // check file size limit
+                    ++fileRotationCount;
+                    continue;
+                }
+
+                // Move to the next rotation if the current file is full.
+                if (storage->getFileSize(path) >= config.getMaxFileSizeBytes())
+                {
+                    ++fileRotationCount;
+                    continue;
+                }
+
+                bool dataUpdated = false;
+                auto fileContents = storage->readFile(path);
+
+                JsonDocument doc;
+
+                // Initialize new files, but never overwrite corrupted files.
+                if (fileContents.empty())
+                {
+                    doc.to<JsonArray>();
+                }
+                else if (deserializeJson(doc, fileContents) or not doc.is<JsonArray>())
+                {
+                    // Preserve the corrupted file and try the next rotation.
+                    ++fileRotationCount;
+                    continue;
+                }
+
+                auto addNewLogEntry = [&dataUpdated, &doc](
+                    const std::string& logData,
+                    std::chrono::system_clock::time_point timestamp = std::chrono::system_clock::now())
+                {
+                    JsonDocument nestedData;
+
+                    if (deserializeJson(nestedData, logData))
+                        nestedData.set(logData);
+
+                    JsonObject entry = doc.add<JsonObject>();
+
+                    entry["timestamp"] = std::chrono::system_clock::to_time_t(timestamp);
+                    entry["localTime"] = LogUtils::formatTime(timestamp);
+                    entry["date"] = LogUtils::formatDate(timestamp);
+                    entry["data"].set(nestedData);
+
+                    dataUpdated = true;
+                };
+
+                if (item->logOnlyOnRequest())
+                {
+                    if (auto request = item->takeLogRequest())
+                        addNewLogEntry(request->data, request->timestamp);
+                }
+                else
+                {
+                    auto entries = doc.as<JsonArrayConst>();
+
+                    if (entries.size() == 0)
                     {
-                        bool dataUpdated = false;
-                        auto fileContents = storage->readFile(path); // read existing file (to keep previous logs)
-                        JsonDocument doc;
-                        deserializeJson(doc, fileContents);
-                        if (doc.isNull())
-                            doc.to<JsonArray>();
+                        addNewLogEntry(item->getData());
+                    }
+                    else
+                    {
+                        const auto lastEntry =
+                            entries[entries.size() - 1].as<JsonObjectConst>();
 
-                        auto addNewLogEntry = [&dataUpdated, &doc](const std::string& logData, std::chrono::_V2::system_clock::time_point timestamp = std::chrono::system_clock::now())
+                        // Recover by appending if the last entry is malformed.
+                        if (not lastEntry or not lastEntry["timestamp"].is<int64_t>())
                         {
-                            JsonDocument nestedData;
-                            JsonObject entry = doc.add<JsonObject>();
-                            entry["timestamp"] = std::chrono::system_clock::to_time_t(timestamp);
-                            entry["localTime"] = LogUtils::formatTime(timestamp);
-                            entry["date"] = LogUtils::formatDate(timestamp);
-                            
-                            if (deserializeJson(nestedData, logData))
-                                entry["data"] = logData;
-                            else
-                                entry["data"].set(nestedData);
-
-                            dataUpdated = true;
-                        };
-                        if(item->logOnlyOnRequest())
-                        {
-                            if(auto data = item->takeLogRequest())
-                            {
-                                addNewLogEntry(data.value().data, data.value().timestamp);
-                            }
+                            addNewLogEntry(item->getData());
                         }
                         else
                         {
-                            if(!(doc.isNull() or doc.size() == 0))
-                            {
-                                auto lastEntry = doc.as<JsonArrayConst>()[doc.as<JsonArrayConst>().size() - 1].as<JsonObjectConst>();
-                                if(lastEntry) // if there is a last entry (a data point already logged for this day).
-                                {
-                                    // compare their timestamps and based on the interval decide whether to log or not
-                                    const auto lastTimestamp = std::chrono::system_clock::time_point{std::chrono::seconds{lastEntry["timestamp"].as<int64_t>()}};
-                                    const auto currentTimestamp = std::chrono::system_clock::now();
-                                    const auto interval = std::chrono::seconds{item->getInterval()};
-                                    const auto elapsed = currentTimestamp - lastTimestamp;
-                                    if(elapsed >= interval) // Should log now (based on interval)
-                                    {
-                                        if(item->logOnlyOnChange())
-                                        {
-                                            // compare last logged value with current value
-                                            JsonDocument newData;
-                                            if (!deserializeJson(newData, item->getData()) and lastEntry["data"] != newData)
-                                                addNewLogEntry(item->getData());
-                                        }
-                                        else
-                                            addNewLogEntry(item->getData());
+                            const auto lastTimestamp =
+                                std::chrono::system_clock::time_point{
+                                    std::chrono::seconds{
+                                        lastEntry["timestamp"].as<int64_t>()
                                     }
+                                };
+
+                            const auto currentTimestamp = std::chrono::system_clock::now();
+                            const auto interval = std::chrono::seconds{item->getInterval()};
+                            const auto elapsed = currentTimestamp - lastTimestamp;
+
+                            if (elapsed >= interval)
+                            {
+                                const auto data = item->getData();
+
+                                if (item->logOnlyOnChange())
+                                {
+                                    // Normalize both JSON and non-JSON payloads.
+                                    JsonDocument newData;
+
+                                    if (deserializeJson(newData, data))
+                                        newData.set(data);
+
+                                    if (lastEntry["data"] != newData.as<JsonVariantConst>())
+                                        addNewLogEntry(data);
+                                }
+                                else
+                                {
+                                    addNewLogEntry(data);
                                 }
                             }
-                            else
-                            {
-                                addNewLogEntry(item->getData());
-                            }
                         }
-                        if(dataUpdated)
-                        {
-                            serializeJson(doc, fileContents); // serialize back to string
-                            storage->writeFile(path, fileContents); // write updated contents back to file
-                        }
-                        break; // exit the loop after finding a suitable file
                     }
-                } while(fileRotationCount < config.getMaxFileRotationCount()); // limit to 128 rotated files
+                }
 
-            }
+                if (dataUpdated)
+                {
+                    serializeJson(doc, fileContents);
+                    storage->writeFile(path, fileContents);
+                }
+
+                break;
+
+            } while (fileRotationCount < config.getMaxFileRotationCount());
         }
     }
 }
