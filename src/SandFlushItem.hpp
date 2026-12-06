@@ -62,7 +62,7 @@ public:
     uint64_t getInterval() const override { return 0; }
     bool logOnlyOnChange() const override { return false; }
     std::string getData() const override { return ""; }
-    bool isLoggingEnabled() const override { return true; }
+    bool isLoggingEnabled() const override { return loggingEnabled; }
     bool logOnlyOnRequest() const override { return true; }
 
     std::chrono::steady_clock::time_point backwashStartTime;
@@ -95,4 +95,5 @@ private:
     long int startupDelay; // seconds
     TriggerMode triggerMode;
     uint64_t pressureSensorId;
+    bool loggingEnabled;
 };
