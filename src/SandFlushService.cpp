@@ -210,6 +210,7 @@ void SandFlushService::determineStatusofItems()
                 JsonDocument doc;
                 doc["event"] = "backwash success";
                 doc["filtering accumulated time"] = item->getFiltrationElapsedTimeSinceBackwash();
+                doc["sequence"] = item->isFlushSequenceReversed() ? "Reversed" : "Normal";
                 doc["trigger"] = item->isBackwashTriggeredManually() ? "Manual" : "Auto";
 
                 std::string data;
