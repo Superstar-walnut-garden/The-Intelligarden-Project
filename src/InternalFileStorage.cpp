@@ -1,5 +1,14 @@
 
 #include "InternalFileStorage.hpp"
+#include <fstream>
+#include <iterator>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <string>
+#include <string_view>
+#include <filesystem>
 
 /**
  * @brief Constructs an InternalFileStorage instance.
@@ -19,30 +28,20 @@ InternalFileStorage::InternalFileStorage(fs::FS& filesystem)
  */
 std::optional<std::string> InternalFileStorage::read(std::string_view path) const
 {
-    const std::string filePath(path);
-    File file = filesystem.open(filePath.c_str(), FILE_READ);
+    std::ifstream file(("/littlefs" + std::string(path)), std::ios::binary);
 
-    if (!file or file.isDirectory())
+    if (not file)
         return std::nullopt;
 
-    const size_t fileSize = file.size();
-    std::string data(fileSize, '\0');
-
-    if (fileSize > 0)
+    std::string data
     {
-        const size_t bytesRead = file.read(
-            reinterpret_cast<uint8_t*>(data.data()),
-            fileSize
-        );
+        std::istreambuf_iterator<char>{file},
+        std::istreambuf_iterator<char>{}
+    };
 
-        if (bytesRead != fileSize)
-        {
-            file.close();
-            return std::nullopt;
-        }
-    }
+    if (file.bad())
+        return std::nullopt;
 
-    file.close();
     return data;
 }
 
@@ -59,26 +58,21 @@ bool InternalFileStorage::write(std::string_view path, std::string_view data)
 {
     const auto existingData = read(path);
 
-    if (existingData and std::string_view(existingData.value()) == data)
+    if (existingData and *existingData == data)
         return true;
 
-    const std::string filePath(path);
-    File file = filesystem.open(filePath.c_str(), FILE_WRITE, true);
+    std::ofstream file(
+        std::string("/littlefs") + std::string(path),
+        std::ios::binary | std::ios::trunc
+    );
 
-    if (!file or file.isDirectory())
+    if (not file)
         return false;
 
-    const size_t bytesWritten = data.empty()
-        ? 0
-        : file.write(
-            reinterpret_cast<const uint8_t*>(data.data()),
-            data.size()
-        );
-
+    file.write(data.data(), static_cast<std::streamsize>(data.size()));
     file.flush();
-    file.close();
 
-    return bytesWritten == data.size();
+    return file.good();
 }
 
 /**
@@ -89,8 +83,7 @@ bool InternalFileStorage::write(std::string_view path, std::string_view data)
  */
 bool InternalFileStorage::exists(std::string_view path) const
 {
-    const std::string filePath(path);
-    return filesystem.exists(filePath.c_str());
+    return std::filesystem::exists(std::string("/littlefs") + std::string(path));
 }
 
 /**
@@ -101,12 +94,73 @@ bool InternalFileStorage::exists(std::string_view path) const
  * @param path Path to the file.
  * @return true if the file was removed or did not exist.
  */
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstring>
+#include <string>
+#include <string_view>
+
 bool InternalFileStorage::remove(std::string_view path)
 {
-    const std::string filePath(path);
+    if (path.empty() or path.front() != '/' or path == "/")
+        return false;
 
-    if (!filesystem.exists(filePath.c_str()))
-        return true;
+    std::string target(path);
 
-    return filesystem.remove(filePath.c_str());
+    while (target.size() > 1 and target.back() == '/')
+        target.pop_back();
+
+    struct stat info;
+
+    if (stat(target.c_str(), &info) != 0)
+        return false;
+
+    if (not S_ISDIR(info.st_mode))
+        return unlink(target.c_str()) == 0;
+
+    const auto separator = target.find_last_of('/');
+    const std::string parent =
+        separator == 0 ? "/" : target.substr(0, separator);
+
+    struct stat parentInfo;
+
+    if (stat(parent.c_str(), &parentInfo) != 0 or
+        info.st_dev != parentInfo.st_dev)
+        return false;
+
+    DIR* directory = opendir(target.c_str());
+
+    if (not directory)
+        return false;
+
+    bool success = true;
+
+    while (true)
+    {
+        errno = 0;
+        dirent* entry = readdir(directory);
+
+        if (not entry)
+        {
+            if (errno != 0)
+                success = false;
+
+            break;
+        }
+
+        if (std::strcmp(entry->d_name, ".") == 0 or
+            std::strcmp(entry->d_name, "..") == 0)
+            continue;
+
+        if (not remove(target + "/" + entry->d_name))
+            success = false;
+    }
+
+    if (closedir(directory) != 0)
+        success = false;
+
+    return success and rmdir(target.c_str()) == 0;
 }

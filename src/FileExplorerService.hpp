@@ -19,7 +19,7 @@ public:
     static FileExplorerService *getInstance();
 
     std::string get(std::string path); // only the path-based get is supported and should be manually added as api endpoint.
-
+    void remove(std::string path) {storage->deleteFile(path);} // only the path-based remove is supported and should be manually added as api endpoint.
 private:
     FileExplorerService();
     std::string getAll() override;
