@@ -59,7 +59,7 @@ void WebApiService::init()
         return "";
     }, Method::Post);
 
-    // create custom endpoint for retriving a file using path
+    // create custom endpoint for retriving a file or directory using path
     server.on((baseUrl + "/file").c_str(), HTTP_GET, [](AsyncWebServerRequest *request)
     {
         if (!request->hasParam("path")) 
@@ -70,6 +70,18 @@ void WebApiService::init()
         std::string path = request->getParam("path")->value().c_str();
         std::string fileContent = FileExplorerService::getInstance()->get(path);
         request->send(200, "application/json", fileContent.c_str());
+    });
+    // create a custom endpoint for deleting a file or directory using path
+    server.on((baseUrl + "/file").c_str(), HTTP_DELETE, [](AsyncWebServerRequest *request)
+    {
+        if (!request->hasParam("path")) 
+        {
+            request->send(400, "text/plain", "Missing 'path' parameter");
+            return;
+        }
+        std::string path = request->getParam("path")->value().c_str();
+        FileExplorerService::getInstance()->remove(path);
+        request->send(200, "text/plain", "File or directory deleted successfully");
     });
 
     createEndpoint<WifiHotspotConfig>("/wifi-config", WifiService::getInstance());
