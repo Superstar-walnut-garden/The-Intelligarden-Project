@@ -10,6 +10,7 @@
 #include "ISignalCompatibleService.hpp"
 #include "IResourcePersistenceService.hpp"
 #include "ILoggableService.hpp"
+#include "RuntimeVault.hpp"
 
 class SandFlushService: public IResourceController<SandFlushItem>, public IResourcePersistenceService, public ISignalCompatibleService, public ILoggableService
 {
@@ -37,7 +38,9 @@ private:
     SandFlushService& operator=(const SandFlushService&) = delete;
     void determineStatusofItems();
     void broadcastItem(SandFlushItem *item);
+    void invokeRuntimeVaultGarbageCollector();
 
     static SandFlushService* instance;
     mutable SandFlushList list;
+    RuntimeVault runtimeVault;
 };

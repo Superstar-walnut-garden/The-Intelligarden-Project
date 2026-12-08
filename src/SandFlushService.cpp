@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include "SignalRouterService.hpp"
 #include "SignalNameResolver.hpp"
+#include "../EnumCrafter.hpp"
 
 /**
  * @brief Singleton instance of the SandFlushService class.
@@ -14,9 +15,15 @@ SandFlushService* SandFlushService::instance = nullptr;
  * @brief Construct a new SandFlushService object.
  * 
  */
-SandFlushService::SandFlushService()
+SandFlushService::SandFlushService(): runtimeVault("SandFlushPro")
 {
     restoreAll();
+    invokeRuntimeVaultGarbageCollector();
+    list.forEach([&](SandFlushItem *item) // recover items from runtimeVault snapshots
+    {
+        if(auto snapshot = runtimeVault.recover(std::to_string(item->getId())))
+            item->recoverFromSnapshot(snapshot.value());
+    });
 }
 
 /**
@@ -64,6 +71,7 @@ void SandFlushService::determineStatusofItems()
         {
             item->autoBackwashCancelTime = std::chrono::steady_clock::now();
             item->setAutoBackwashInterrupted(true); // set auto backwash interrupted flag
+            runtimeVault.store(std::to_string(item->getId()), item->createSnapshot());
         };
         auto calculateFiltrationTimeSinceBackwash =  [&]() -> void
         {
@@ -71,6 +79,14 @@ void SandFlushService::determineStatusofItems()
             const auto elapsedMinutes = std::chrono::duration_cast<std::chrono::minutes>(
                 std::chrono::steady_clock::now() - item->filtrationStartTime).count();
             item->setFiltrationElapsedTimeSinceBackwash(item->getFiltrationElapsedTimeUntilCurrentSession() + elapsedMinutes);
+            // store snapshot every 10 minutes of filteration time since last backwash
+            if (item->getFiltrationElapsedTimeSinceBackwash() >= item->getFiltrationElapsedTimeSnapshotCheckpoint() + 10)
+            {
+                if (runtimeVault.store(std::to_string(item->getId()), item->createSnapshot()))
+                {
+                    item->setFiltrationElapsedTimeSnapshotCheckpoint(item->getFiltrationElapsedTimeSinceBackwash());
+                }
+            }
         };
         auto calculateStartupDelayRemaining = [&]() -> void
         {
@@ -88,6 +104,8 @@ void SandFlushService::determineStatusofItems()
             item->setOperatingState(SandFlushItem::OperatingState::Backwashing);
             item->setBackwashingFilterNumber(0);
             item->backwashStartTime = std::chrono::steady_clock::now();
+            if(!item->isBackwashTriggeredManually())
+                runtimeVault.store(std::to_string(item->getId()), item->createSnapshot());
         };
 
         auto filtrationSystemRunningSignal = SignalRouterService::getInstance()->
@@ -97,7 +115,10 @@ void SandFlushService::determineStatusofItems()
         if(!filtrationSystemRunning or !item->getStatus()) // idle operating state
         {
             if((item->getOperatingState() == SandFlushItem::OperatingState::Backwashing) and !item->isBackwashTriggeredManually())
+            {
                 item->setAutoBackwashInterrupted(true);
+                runtimeVault.store(std::to_string(item->getId()), item->createSnapshot());
+            }
             item->setBackwashTriggeredManually(false);
             item->setOperatingState(SandFlushItem::OperatingState::Idle); // transition to idle 
             item->setBackwashingFilterNumber(-1); // reset backwashing filter number
@@ -225,9 +246,11 @@ void SandFlushService::determineStatusofItems()
                 item->setRemainingBackwashTime(0);
                 item->setBackwashingFilterNumber(-1);
                 item->setFiltrationElapsedTimeSinceBackwash(0); // reset the total filteration timer
+                item->setFiltrationElapsedTimeSnapshotCheckpoint(0); // reset the snapshot checkpoint timer
                 item->setFiltrationElapsedTimeUntilCurrentSession(0); // reset the filteration timer until current session
                 item->filtrationStartTime = std::chrono::steady_clock::now(); // reset the filtration start time
                 item->setOperatingState(SandFlushItem::OperatingState::Filtering); // transition back to filtering
+                runtimeVault.store(std::to_string(item->getId()), item->createSnapshot());
             }
         }
         broadcastItem(item); // broadcast backwash signals
@@ -257,6 +280,7 @@ void SandFlushService::create(std::string json)
 void SandFlushService::remove(uint64_t id) 
 {
     list.deleteItem(id);
+    invokeRuntimeVaultGarbageCollector();
     notify();
     storeAll();
 }
@@ -358,4 +382,20 @@ void SandFlushService::broadcastItem(SandFlushItem *item)
                 item->getFilterBackwashSignalNames().at(i)
             )), item->getBackwashingFilterNumber() == i ? true : false); // broadcast the backwashing filter number as a boolean signal
     }
+}
+
+/**
+ * @brief invoke garbage collector algorithm of RuntimeVault
+ */
+void SandFlushService::invokeRuntimeVaultGarbageCollector()
+{
+    runtimeVault.collectGarbage([&]() -> std::vector<std::string>
+    {
+        std::vector<std::string> validKeys;
+        list.forEach([&](SandFlushItem *item)
+        {
+            validKeys.emplace_back(std::to_string(item->getId()));
+        });
+        return validKeys;
+    }());
 }
