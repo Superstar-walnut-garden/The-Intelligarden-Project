@@ -9,6 +9,7 @@
 #include <NTPClient.h>
 #include <rom/rtc.h>
 #include <LittleFS.h>
+#include <nvs.h>
 
 #include "WifiService.hpp"
 #include "SystemTimeService.hpp"
@@ -130,8 +131,11 @@ int virtualMain()
         wifiSetup->loop();
         ioManager->syncHardware();
         sandFlush->loop();
-        Serial.printf("Free Heap: %d bytes\n", ESP.getFreeHeap());
-        Serial.printf("Free Flash: %d bytes\n", LittleFS.totalBytes() - LittleFS.usedBytes());
+        Serial.printf("Free Ram (Heap): %d bytes\n", ESP.getFreeHeap());
+        Serial.printf("Free Flash (Littlefs): %d bytes\n", LittleFS.totalBytes() - LittleFS.usedBytes());
+        nvs_stats_t nvsStats;
+        if (nvs_get_stats("nvs", &nvsStats) == ESP_OK)
+            Serial.printf("Free Flash (NVS entries): %u\n", nvsStats.free_entries);
         if(storage->isReady())
             Serial.printf("Free SD Card: %d bytes\n", storage->getRemainingCapacity());
 
