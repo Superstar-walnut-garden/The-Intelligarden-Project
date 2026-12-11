@@ -63,7 +63,6 @@ void SpiMicroSd::writeFile(const std::string fullPath, const std::string data)
     {
         file.print(data.c_str());
         file.close();
-        Serial.println("info: File created: " + path);
     } else 
     {
         Serial.println("warning: Failed to create file: " + path);
@@ -136,7 +135,6 @@ std::string SpiMicroSd::readFile(const std::string path) const
 
     if (!SD.exists(path.c_str()))
     {
-        Serial.println("File does not exist: " + String(path.c_str()));
         return "";
     }
 
@@ -163,29 +161,115 @@ std::string SpiMicroSd::readFile(const std::string path) const
  * 
  * @param path Path of the file to delete
  */
+
 void SpiMicroSd::deleteFile(const std::string path)
 {
-    if(!isReady())
+    if(not isReady())
     {
-        Serial.println("warning: SD card is not initialized. Cannot delete file.");
+        Serial.println("warning: SD card is not initialized. Cannot delete path.");
         return;
     }
-    if (SD.exists(path.c_str()))
+
+    if(not SD.exists(path.c_str()))
     {
-        if (SD.remove(path.c_str()))
-        {
+        Serial.println("warning: Path does not exist: " + String(path.c_str()));
+        return;
+    }
+
+    File root = SD.open(path.c_str(), FILE_READ);
+
+    if(not root)
+    {
+        Serial.println("warning: Failed to open path: " + String(path.c_str()));
+        return;
+    }
+
+    if(not root.isDirectory())
+    {
+        root.close();
+
+        if(SD.remove(path.c_str()))
             Serial.println("info: File deleted: " + String(path.c_str()));
+        else
+            Serial.println("warning: Failed to delete file: " + String(path.c_str()));
+
+        return;
+    }
+
+    root.close();
+
+    // Iterative post-order deletion.
+    std::vector<std::string> directories = {path};
+
+    while(not directories.empty())
+    {
+        std::string currentPath = std::move(directories.back());
+        directories.pop_back();
+
+        File directory = SD.open(currentPath.c_str(), FILE_READ);
+
+        if(not directory or not directory.isDirectory())
+        {
+            Serial.println("warning: Failed to open directory: " + String(currentPath.c_str()));
+            return;
+        }
+
+        File entry = directory.openNextFile();
+
+        if(entry)
+        {
+            std::string entryPath = entry.name();
+            entry.close();
+            directory.close();
+
+            if(entryPath.empty())
+                return;
+
+            if(entryPath[0] != '/')
+                entryPath = currentPath + "/" + entryPath;
+
+            File child = SD.open(entryPath.c_str(), FILE_READ);
+
+            if(not child)
+            {
+                Serial.println("warning: Failed to open entry: " + String(entryPath.c_str()));
+                return;
+            }
+
+            bool isDirectory = child.isDirectory();
+            child.close();
+
+            if(isDirectory)
+                directories.push_back(currentPath);
+
+            directories.push_back(entryPath);
+
+            if(not isDirectory)
+            {
+                if(not SD.remove(entryPath.c_str()))
+                {
+                    Serial.println("warning: Failed to delete file: " + String(entryPath.c_str()));
+                    return;
+                }
+
+                directories.pop_back();
+            }
         }
         else
         {
-            Serial.println("warning: Failed to delete file: " + String(path.c_str()));
+            directory.close();
+
+            if(not SD.rmdir(currentPath.c_str()))
+            {
+                Serial.println("warning: Failed to delete directory: " + String(currentPath.c_str()));
+                return;
+            }
         }
     }
-    else
-    {
-        Serial.println("warning: File does not exist: " + String(path.c_str()));
-    }
+
+    Serial.println("info: Path deleted: " + String(path.c_str()));
 }
+
 
 /**
  * @brief Check if the SD card is initialized and ready for operations
@@ -293,4 +377,9 @@ std::vector<FileInfo> SpiMicroSd::listEntries(const std::string& path) const
 
     dir.close();
     return entries;
+}
+
+FS& SpiMicroSd::getFS()
+{
+    return SD;
 }

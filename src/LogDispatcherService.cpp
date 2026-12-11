@@ -3,7 +3,7 @@
 #include "LogUtils.hpp"
 #include <Arduino.h>
 #include <ArduinoJson.h>
-#include "Configuration.hpp"
+#include "ConfigurationRepository.hpp"
 #include <functional>
 #include "JsonUtils.hpp"
 
@@ -51,72 +51,149 @@ void LogDispatcherService::attachLoggableService(ILoggableService* service)
  * 
  * This function iterates through all attached loggable services and processes their loggable items.
  */
+
 void LogDispatcherService::loop()
 {
     determineStatus();
-    if(config.getStatus() == LogDispatcherStatus::Running) // only log if status is Running (everything is ok)
+
+    if (config.getStatus() != LogDispatcherStatus::Running)
+        return;
+
+    for (const auto& service : loggableServices)
     {
-        for (const auto& service : loggableServices) // iterate through services
+        auto items = service->getLoggableItems();
+
+        for (const auto& item : items)
         {
-            auto items = service->getLoggableItems();
-            for (const auto& item : items) // iterate through loggable items
+            int fileRotationCount = 0;
+
+            do
             {
-                int fileRotationCount = 0;
-                do // try to find a suitable file to log into
-                {                
-                    std::string path = config.getBasePath() + "/" + LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount++);
-                    if(storage->getFileSize(path) < config.getMaxFileSizeBytes()) // check file size limit
+                const auto path = config.getBasePath() + "/" +
+                    LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount);
+
+                const auto nextPath = config.getBasePath() + "/" +
+                    LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount + 1);
+
+                // Skip older rotations and move to the latest one.
+                if (storage->fileExists(nextPath))
+                {
+                    ++fileRotationCount;
+                    continue;
+                }
+
+                // Move to the next rotation if the current file is full.
+                if (storage->getFileSize(path) >= config.getMaxFileSizeBytes())
+                {
+                    ++fileRotationCount;
+                    continue;
+                }
+
+                bool dataUpdated = false;
+                auto fileContents = storage->readFile(path);
+
+                JsonDocument doc;
+
+                // Initialize new files, but never overwrite corrupted files.
+                if (fileContents.empty())
+                {
+                    doc.to<JsonArray>();
+                }
+                else if (deserializeJson(doc, fileContents) or not doc.is<JsonArray>())
+                {
+                    // Preserve the corrupted file and try the next rotation.
+                    ++fileRotationCount;
+                    continue;
+                }
+
+                auto addNewLogEntry = [&dataUpdated, &doc](
+                    const std::string& logData,
+                    std::chrono::system_clock::time_point timestamp = std::chrono::system_clock::now())
+                {
+                    JsonDocument nestedData;
+
+                    if (deserializeJson(nestedData, logData))
+                        nestedData.set(logData);
+
+                    JsonObject entry = doc.add<JsonObject>();
+
+                    entry["timestamp"] = std::chrono::system_clock::to_time_t(timestamp);
+                    entry["localTime"] = LogUtils::formatTime(timestamp);
+                    entry["date"] = LogUtils::formatDate(timestamp);
+                    entry["data"].set(nestedData);
+
+                    dataUpdated = true;
+                };
+
+                if (item->logOnlyOnRequest())
+                {
+                    if (auto request = item->takeLogRequest())
+                        addNewLogEntry(request->data, request->timestamp);
+                }
+                else
+                {
+                    auto entries = doc.as<JsonArrayConst>();
+
+                    if (entries.size() == 0)
                     {
-                        bool fileUpdated = false;
-                        auto fileContents = storage->readFile(path); // read existing file (to keep previous logs)
-                        JsonDocument doc, nested;
-                        deserializeJson(doc, fileContents);
-                        if (!deserializeJson(nested, item->getData())) // if data is valid JSON and deserialized successfully
+                        addNewLogEntry(item->getData());
+                    }
+                    else
+                    {
+                        const auto lastEntry =
+                            entries[entries.size() - 1].as<JsonObjectConst>();
+
+                        // Recover by appending if the last entry is malformed.
+                        if (not lastEntry or not lastEntry["timestamp"].is<int64_t>())
                         {
-                            auto addNewLogEntry = [&]()
-                            {
-                                fileUpdated = true;
-                                doc[LogUtils::buildTimestamp()] = nested; // add new log entry with current timestamp
-                            };
-                            auto lastEntry = JsonUtils::getLastEntry(doc);
-                            if(lastEntry) // if there is a last entry (a data point already logged for this day).
-                            {
-                                // compare their timestamps and based on the interval decide whether to log or not
-                                auto lastTimestamp = LogUtils::parseTimestamp(lastEntry->key);
-                                auto currentTimestamp = LogUtils::parseTimestamp(LogUtils::buildTimestamp());
-                                auto interval = std::chrono::seconds(item->getInterval());
-                                if(currentTimestamp - lastTimestamp >= interval) // if should log now (based on interval)
-                                {
-                                    if(item->logOnlyOnChange())
-                                    {
-                                        // compare last logged value with current value
-                                        JsonDocument lastValueDoc, currentValueDoc;
-                                        deserializeJson(lastValueDoc, lastEntry->value);
-                                        deserializeJson(currentValueDoc, item->getData());
-                                        if(!JsonUtils::jsonEquals(lastValueDoc.as<JsonObject>(), currentValueDoc.as<JsonObject>()))
-                                            addNewLogEntry();
-                                    }
-                                    else
-                                        addNewLogEntry();
-                                } // else do not log (interval not reached)
-                            }
-                            else
-                            {
-                                addNewLogEntry();
-                            }
+                            addNewLogEntry(item->getData());
                         }
                         else
-                            Serial.println("error: logDispatcherService: Failed to parse JSON");
-                        if(fileUpdated)
                         {
-                            serializeJson(doc, fileContents); // serialize back to string
-                            storage->writeFile(path, fileContents); // write updated contents back to file
-                        }
-                        break; // exit the loop after finding a suitable file
-                    }
-                } while(fileRotationCount < config.getMaxFileRotationCount()); // limit to 128 rotated files
+                            const auto lastTimestamp =
+                                std::chrono::system_clock::time_point{
+                                    std::chrono::seconds{
+                                        lastEntry["timestamp"].as<int64_t>()
+                                    }
+                                };
 
-            }
+                            const auto currentTimestamp = std::chrono::system_clock::now();
+                            const auto interval = std::chrono::seconds{item->getInterval()};
+                            const auto elapsed = currentTimestamp - lastTimestamp;
+
+                            if (elapsed >= interval)
+                            {
+                                const auto data = item->getData();
+
+                                if (item->logOnlyOnChange())
+                                {
+                                    // Normalize both JSON and non-JSON payloads.
+                                    JsonDocument newData;
+
+                                    if (deserializeJson(newData, data))
+                                        newData.set(data);
+
+                                    if (lastEntry["data"] != newData.as<JsonVariantConst>())
+                                        addNewLogEntry(data);
+                                }
+                                else
+                                {
+                                    addNewLogEntry(data);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (dataUpdated)
+                {
+                    serializeJson(doc, fileContents);
+                    storage->writeFile(path, fileContents);
+                }
+
+                break;
+
+            } while (fileRotationCount < config.getMaxFileRotationCount());
         }
     }
 }
@@ -149,7 +226,7 @@ void LogDispatcherService::updateConfig(LogDispatcherConfig config)
  */
 void LogDispatcherService::storeAll()
 {
-    Configuration::getInstance()->setLogDispatcherConfig(config.toJson());
+    ConfigurationRepository::getInstance()->saveLogDispatcherSettings(config.toJson());
 }
 
 /**
@@ -158,11 +235,7 @@ void LogDispatcherService::storeAll()
  */
 void LogDispatcherService::restoreAll()
 {
-    auto cfg = Configuration::getInstance()->getLogDispatcherConfig();
-    if(!cfg.empty())
-    {
-        config.populateFromJson(cfg);
-    }
+    config.populateFromJson(ConfigurationRepository::getInstance()->loadLogDispatcherSettings().value_or("{}"));
 }
 
 /**

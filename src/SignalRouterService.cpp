@@ -1,6 +1,7 @@
 #include "SignalRouterService.hpp"
 #include "SignalNameResolver.hpp"
 #include "CentralizedSignalHubService.hpp"
+#include "ConfigurationRepository.hpp"
 #include <ArduinoJson.h>
 
 SignalRouterService* SignalRouterService::instance = nullptr;
@@ -188,8 +189,7 @@ std::string SignalRouterService::get(uint64_t id) const
  */
 void SignalRouterService::storeAll() 
 {
-    std::string jsonList = signalList.toJson();
-    Configuration::getInstance()->setEventList(jsonList);
+    ConfigurationRepository::getInstance()->saveSignalRouterConfigs(signalList.toJson());
 }
 
 /**
@@ -198,7 +198,7 @@ void SignalRouterService::storeAll()
  */
 void SignalRouterService::restoreAll() 
 {
-    std::string state = Configuration::getInstance()->getEventList();
+    std::string state = ConfigurationRepository::getInstance()->loadSignalRouterConfigs().value_or("[]");
     if (state.empty()) return;
 
     signalList.repopulateWith(state);

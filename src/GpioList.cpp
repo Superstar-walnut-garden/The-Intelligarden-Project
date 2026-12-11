@@ -15,5 +15,4 @@ GpioList::GpioList(): BaseList()
 GpioList::GpioList(std::string json): BaseList()
 {
     this->repopulateWith(json);
-    Serial.println(json.c_str()); // for debug purposes
 }

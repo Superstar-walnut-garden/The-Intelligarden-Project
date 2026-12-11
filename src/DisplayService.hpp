@@ -2,7 +2,6 @@
 
 #include <U8g2lib.h>
 #include <LiquidCrystal_I2C.h>
-#include "Configuration.hpp"
 #include "TempSensorService.hpp"
 #include <iostream>
 #include <iomanip>

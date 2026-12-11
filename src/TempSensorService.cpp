@@ -6,6 +6,7 @@
 #include "esp_rom_gpio.h"
 #include "soc/uart_periph.h"
 #include "driver/uart.h"
+#include "ConfigurationRepository.hpp"
 
 /**
  * @brief Initialize the instance of the TempSensorService to null.
@@ -206,7 +207,6 @@ void TempSensorService::handleUartDevices()
     delay(100); // wait for Tx stablization
     sensorList.forEach([&](FusionBusItem *device) 
     {
-        Serial.println(("------- item type ======>> " + std::string(EnumCrafter::toString(device->getType()))).c_str());
         if(device->getType() != FusionBusItem::DeviceType::TempSensor) // if it wasn't temp sensor (wasn't on onewire bus)
         {
             JsonDocument doc;
@@ -227,11 +227,9 @@ void TempSensorService::handleUartDevices()
                 if(dataStarted)
                     rawResponse += data; // receive slave response bytes
             }
-            std::cout << "raw response :" << rawResponse << std::endl;
             JsonDocument docRx;
             if(!deserializeJson(docRx, rawResponse)) // if response is a valid json
             {
-                std::cout << "FusionBus Device" << std::to_string(device->getId()) << " is present!!!" << std::endl;
                 device->setStatus(true); // set connection status to true
                 if(device->getType() == FusionBusItem::DeviceType::VentDrive)
                 {
@@ -317,23 +315,15 @@ void TempSensorService::obtainUartDevices()
     while(fSerial.available())
         rawResponse += static_cast<char>(fSerial.read()); // receive slave response bytes
     fSerial.end(); // end rx
-    for (unsigned char c : rawResponse) 
-    {
-        std::cout << std::hex << (int)c << ' ';
-    }
-    std::cout << std::endl;
 
-    std::cout << "raw response:" << rawResponse << std::endl;
     // rawResponse = "{\"id\": 123456789}"; 
     JsonDocument doc;
     if(deserializeJson(doc, rawResponse.c_str()) == DeserializationError::Ok) // if response is a valid json
     {
-        std::cout << "json valid!" << std::endl;
         if(doc.containsKey("id") and doc.containsKey("type"))
         {
             auto id = doc["id"].as<uint32_t>(); // Extract id parameter
             auto devType = EnumCrafter::parse<FusionBusItem::DeviceType>(doc["type"].as<std::string>()).value_or(FusionBusItem::DeviceType::Unknown);
-            std::cout << "FusionBus Device Found:" << std::to_string(id) << ", type: " << EnumCrafter::toString(devType) << std::endl;
             if(!sensorList.getItem(id)) // if item ain't already present
             {
                 std::unique_ptr<FusionBusItem> item = TempSensorList::createObjectFromType(rawResponse);
@@ -344,7 +334,7 @@ void TempSensorService::obtainUartDevices()
         }
     }
     else 
-        std::cout << "Deserialization failed of this rawResponse.c_str(): " << rawResponse.c_str() << std::endl;
+        std::cout << "Fatal Error: Deserialization of Fusionbus Device Response failed: " << rawResponse.c_str() << std::endl;
     pinMode(15, OUTPUT_OPEN_DRAIN); // switch back to opendrain for onewire operation
 }
 
@@ -373,11 +363,9 @@ void TempSensorService::obtainOneWireDevices()
             item->setStatus(true); // update connection status
         else
             sensorList.addItem(std::move(std::make_unique<TempSensorItem>(addr64, "", true))); // add the sensor to the list
-        // Serial.println(devList.at(0).getAddress(), HEX);
     }
 
     oneWireBus.reset_search(); // finish the search (scan)
-    // Serial.println("Sys-Ok: Obtaining sensors completed!");
 }
 
 /**
@@ -386,12 +374,12 @@ void TempSensorService::obtainOneWireDevices()
  */
 void TempSensorService::storeAll()
 {
-    auto *cfg = Configuration::getInstance();
-    cfg->setRegisteredTempSensorList(sensorList.toJson([](const FusionBusItem *item) -> bool
+    auto *cfg = ConfigurationRepository::getInstance();
+    cfg->saveFusionBusDeviceConfigs(sensorList.toJson([](const FusionBusItem *item) -> bool
     {
         return !(item->getName().empty()); // filter out non-registered items (items without a name)
     }));
-    cfg->setTempSensorConfig(config.toJson());
+    cfg->saveFusionBusSettings(config.toJson());
 }
 
 /**
@@ -400,15 +388,9 @@ void TempSensorService::storeAll()
  */
 void TempSensorService::restoreAll()
 {
-    auto *cfg = Configuration::getInstance();
-
-    auto state = cfg->getRegisteredTempSensorList();
-    if (!state.empty())
-        sensorList.repopulateWith(state);
-
-    auto cfgJson = cfg->getTempSensorConfig();
-    if (!cfgJson.empty())
-        config.populateFromJson(cfgJson);
+    auto *cfg = ConfigurationRepository::getInstance();
+    sensorList.repopulateWith(cfg->loadFusionBusDeviceConfigs().value_or("[]"));
+    config.populateFromJson(cfg->loadFusionBusSettings().value_or("{}"));
 }
 
 /**

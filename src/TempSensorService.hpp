@@ -4,7 +4,6 @@
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #include <map>
-#include "Configuration.hpp"
 #include <vector>
 #include <array>
 #include <cstdint>

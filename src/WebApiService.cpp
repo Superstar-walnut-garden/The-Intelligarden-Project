@@ -1,9 +1,9 @@
 #include "WebApiService.hpp"
-#include <SPIFFS.h>
+#include <LittleFS.h>
 #include <ArduinoJson.h>
 #include <charconv>
 
-#include "Configuration.hpp"
+#include "ConfigurationRepository.hpp"
 #include "CentralizedSignalHubService.hpp"
 #include "SystemTimeService.hpp"
 #include "GpioService.hpp"
@@ -17,6 +17,7 @@
 #include "LogDispatcherService.hpp"
 #include "FileExplorerService.hpp"
 #include "TempSensorItem.hpp"
+#include "SandFlushService.hpp"
 
 /**
  * @brief Construct a new WebApiService object
@@ -25,7 +26,7 @@
 WebApiService::WebApiService() : server(80), baseUrl("/api"), hotspotCred()
 {
     // Configure access point
-    hotspotCred.populateFromJson(Configuration::getInstance()->getHotspotCredentials());
+    restoreAll(); // restore (load) hotspot settings
     auto ssid = hotspotCred.getSsid();
     auto password = hotspotCred.getPassword();
     WiFi.softAP(ssid.c_str(), password.c_str());
@@ -40,12 +41,6 @@ WebApiService::WebApiService() : server(80), baseUrl("/api"), hotspotCred()
  */
 void WebApiService::init()
 {
-    // Serve HTML page to enter WiFi credentials
-    server.serveStatic("/", SPIFFS, "/dist/")
-        .setDefaultFile("index.html")
-        .setCacheControl("max-age=0") // disable browser cache due to hash-free assets
-        .setAuthentication("admin", "12345654321");
-
     createEndpoint("/getCurrentTime", [](std::optional<uint64_t> id, std::string data) -> std::string
     {
         JsonDocument doc;
@@ -64,7 +59,7 @@ void WebApiService::init()
         return "";
     }, Method::Post);
 
-    // create custom endpoint for retriving a file using path
+    // create custom endpoint for retriving a file or directory using path
     server.on((baseUrl + "/file").c_str(), HTTP_GET, [](AsyncWebServerRequest *request)
     {
         if (!request->hasParam("path")) 
@@ -76,6 +71,18 @@ void WebApiService::init()
         std::string fileContent = FileExplorerService::getInstance()->get(path);
         request->send(200, "application/json", fileContent.c_str());
     });
+    // create a custom endpoint for deleting a file or directory using path
+    server.on((baseUrl + "/file").c_str(), HTTP_DELETE, [](AsyncWebServerRequest *request)
+    {
+        if (!request->hasParam("path")) 
+        {
+            request->send(400, "text/plain", "Missing 'path' parameter");
+            return;
+        }
+        std::string path = request->getParam("path")->value().c_str();
+        FileExplorerService::getInstance()->remove(path);
+        request->send(200, "text/plain", "File or directory deleted successfully");
+    });
 
     createEndpoint<WifiHotspotConfig>("/wifi-config", WifiService::getInstance());
     createEndpoint<WifiHotspotConfig>("/hotspot-config", this);
@@ -86,12 +93,20 @@ void WebApiService::init()
     createEndpoint<TempSensorConfig>("/temp-sensor-config", TempSensorService::getInstance());
     createEndpoint("/signal-hub", CentralizedSignalHubService::getInstance());
 
+    createEndpoint<SandFlushItem>("/sandflush", SandFlushService::getInstance());
     createEndpoint<TempSensorItem>("/fusionbus", TempSensorService::getInstance());
     createEndpoint<GpioItem>("/gpio", GpioService::getInstance());
     createEndpoint<ThermostatItem>("/thermostat", ThermostatService::getInstance());
     createEndpoint<SchedulerItem>("/scheduler", SchedulerService::getInstance());
     createEndpoint<SignalRouterItem>("/signal", SignalRouterService::getInstance());
     createEndpoint("/files", FileExplorerService::getInstance());
+
+    // Serve HTML page to enter WiFi credentials
+    server.serveStatic("/", LittleFS, "/dist/")
+        .setDefaultFile("index.html")
+        .setCacheControl("max-age=0") // disable browser cache due to hash-free assets
+        .setAuthentication("admin", "12345654321");
+
     server.begin();
 }
 
@@ -246,7 +261,7 @@ void WebApiService::createEndpoint(std::string uri, IConfigController<ItemType>*
  */
 void WebApiService::storeAll()
 {
-    Configuration::getInstance()->setHotspotCredentials(hotspotCred.toJson());
+    ConfigurationRepository::getInstance()->saveHotspotSettings(hotspotCred.toJson());
 }
 
 /**
@@ -255,7 +270,8 @@ void WebApiService::storeAll()
  */
 void WebApiService::restoreAll()
 {
-    hotspotCred.populateFromJson(Configuration::getInstance()->getHotspotCredentials());
+    hotspotCred.populateFromJson(ConfigurationRepository::getInstance()
+        ->loadHotspotSettings().value_or("{\"ssid\": \"Inteligarden-dev\", \"password\": \"\"}"));
 }
 
 /**

@@ -1,4 +1,5 @@
 #include "WifiService.hpp"
+#include "ConfigurationRepository.hpp"
 #include <thread>
 
 
@@ -212,7 +213,7 @@ void WifiService::loop()
  */
 void WifiService::storeAll()
 {
-    Configuration::getInstance()->setWifiCredentials(wifiCred.toJson());
+    ConfigurationRepository::getInstance()->saveWifiSettings(wifiCred.toJson());
 }
 
 /**
@@ -221,7 +222,7 @@ void WifiService::storeAll()
  */
 void WifiService::restoreAll()
 {
-    wifiCred.populateFromJson(Configuration::getInstance()->getWifiCredentials());
+    wifiCred.populateFromJson(ConfigurationRepository::getInstance()->loadWifiSettings().value_or("{}"));
 }
 
 /**

@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include "FileInfo.hpp"
+#include "FS.h"
 
 class IExternalStorage
 {
@@ -17,5 +18,5 @@ public:
     virtual size_t getMaxCapacity() const= 0;
     virtual size_t getRemainingCapacity() const= 0;
     virtual std::vector<FileInfo> listEntries(const std::string& path) const = 0;
-
+    virtual FS& getFS() = 0;
 };

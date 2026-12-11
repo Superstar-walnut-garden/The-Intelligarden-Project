@@ -1,7 +1,7 @@
 #include "FirebaseService.hpp"
 #include "addons/TokenHelper.h"
 #include "addons/RTDBHelper.h"
-#include "Configuration.hpp"
+#include "ConfigurationRepository.hpp"
 
 /**
  * @brief Singleton instance of the FirebaseService class.
@@ -26,7 +26,7 @@ FirebaseService* FirebaseService::getInstance()
  */
 FirebaseService::FirebaseService(): signupOK(false), firebaseOK(false), updateTimestamp(-1), firebaseAbnormalityID(-1), fbData()
 {
-    this->fbData.populateFromJson(Configuration::getInstance()->getFirebaseData());
+    restoreAll();
 }
 
 /**
@@ -69,7 +69,7 @@ void FirebaseService::init()
             Serial.println("Error: Couldn't get user's UID");
             if (firebaseAbnormalityID == -1) // Abnormality not yet reported 
             { 
-                firebaseAbnormalityID = SystemMaintainer::getInstance().createTrackableAbnormality("firebase uid Issue", 2); // Trigger restart in 2 minutes 
+                // firebaseAbnormalityID = SystemMaintainer::getInstance().createTrackableAbnormality("firebase uid Issue", 2); // Trigger restart in 2 minutes 
             }
             firebaseOK = false;
             break;
@@ -125,7 +125,7 @@ void FirebaseService::update(SystemTimeService *systemTime)
                 Serial.printf("TYPE:  %s\n", fbdo.dataType().c_str());
                 if (firebaseAbnormalityID != -1) // Reported abnormality now resolved 
                 { 
-                    SystemMaintainer::getInstance().resolveAbnormality(firebaseAbnormalityID); 
+                    // SystemMaintainer::getInstance().resolveAbnormality(firebaseAbnormalityID); 
                     Serial.println(firebaseAbnormalityID); 
                 }
             } else 
@@ -134,7 +134,7 @@ void FirebaseService::update(SystemTimeService *systemTime)
                 Serial.printf("REASON:  %s\n", fbdo.errorReason().c_str());
                 if (firebaseAbnormalityID == -1) // Abnormality not yet reported 
                 { 
-                    firebaseAbnormalityID = SystemMaintainer::getInstance().createTrackableAbnormality("firebase data upload Issue", 2); // Trigger restart in 2 minutes 
+                    // firebaseAbnormalityID = SystemMaintainer::getInstance().createTrackableAbnormality("firebase data upload Issue", 2); // Trigger restart in 2 minutes 
                 }
             }
         } else 
@@ -151,7 +151,7 @@ void FirebaseService::update(SystemTimeService *systemTime)
  */
 void FirebaseService::storeAll()
 {
-    Configuration::getInstance()->setFirebaseData(fbData.toJson());
+    ConfigurationRepository::getInstance()->saveFirebaseSettings(fbData.toJson());
 }
 
 /**
@@ -160,7 +160,7 @@ void FirebaseService::storeAll()
  */
 void FirebaseService::restoreAll()
 {
-    fbData.populateFromJson(Configuration::getInstance()->getFirebaseData());
+    this->fbData.populateFromJson(ConfigurationRepository::getInstance()->loadFirebaseSettings().value_or("{}"));
 }
 
 /**

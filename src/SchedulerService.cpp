@@ -1,5 +1,5 @@
 #include "SchedulerService.hpp"
-#include "Configuration.hpp"
+#include "ConfigurationRepository.hpp"
 #include <ArduinoJson.h>
 #include "SignalRouterService.hpp"
 #include "SignalNameResolver.hpp"
@@ -63,7 +63,6 @@ void SchedulerService::determineStatusofItems()
                 item->setSkipped(true); // skip the item if the signal value is "true".
             
             item->setStatus(status and !item->isSkipped()); 
-            Serial.println(("item" + std::to_string(item->getId()) + ": is" + std::to_string(item->getStatus())).c_str());
         };
         if(item->getMode() == "weekly")
         {
@@ -139,7 +138,7 @@ void SchedulerService::update(uint64_t id, std::string json)
  */
 void SchedulerService::storeAll()
 {
-    Configuration::getInstance()->setSchedulerList(list.toJson());
+    ConfigurationRepository::getInstance()->saveSchedulerConfigs(list.toJson());
 }
 
 /**
@@ -148,9 +147,7 @@ void SchedulerService::storeAll()
  */
 void SchedulerService::restoreAll() 
 {
-    auto data = Configuration::getInstance()->getSchedulerList();
-    if (data.empty()) return;
-        list.repopulateWith(data);
+    list.repopulateWith(ConfigurationRepository::getInstance()->loadSchedulerConfigs().value_or("{}"));
 }
 
 /**

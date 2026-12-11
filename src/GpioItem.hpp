@@ -2,10 +2,10 @@
 
 #include "BaseItem.hpp"
 #include "SignalCompatibleBaseItem.hpp"
-#include "ILoggableItem.hpp"
+#include "LoggableItem.hpp"
 #include <string>
 
-class GpioItem : public SignalCompatibleBaseItem, public ILoggableItem
+class GpioItem : public SignalCompatibleBaseItem, public LoggableItem
 {
 public:
     GpioItem();

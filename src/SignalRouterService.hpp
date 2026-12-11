@@ -2,7 +2,6 @@
 
 #include "SignalRouterList.hpp"
 #include "Subject.hpp"
-#include "Configuration.hpp"
 #include <functional>
 #include <unordered_map>
 #include <vector>

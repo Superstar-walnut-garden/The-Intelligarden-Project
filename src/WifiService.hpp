@@ -3,7 +3,6 @@
 #include "SPIFFS.h"
 #include <WiFi.h>
 #include <WiFiUdp.h>
-#include "Configuration.hpp"
 #include <functional>
 #include <atomic>
 #include <thread>
