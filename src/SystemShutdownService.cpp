@@ -1,7 +1,6 @@
 #include "SystemShutdownService.hpp"
 
 #include <utility>
-#include <Arduino.h>
 /**
  * @brief Initializes the service with restart and shutdown actions.
  */
