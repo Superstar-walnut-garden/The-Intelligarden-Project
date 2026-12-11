@@ -33,10 +33,10 @@ void LogDispatcherConfig::populateFromJson(std::string json)
 {
     JsonDocument doc;
     deserializeJson(doc, json);
-    maxFileSizeBytes = doc["maxFileSizeBytes"].as<size_t>();
-    maxFileRotationCount = doc["maxFileRotationCount"].as<int>();
-    enabled = doc["enabled"].as<bool>();
-    basePath = doc["basePath"].as<std::string>();
+    maxFileSizeBytes = doc["maxFileSizeBytes"] | static_cast<size_t>(1024);
+    maxFileRotationCount = doc["maxFileRotationCount"] | 10;
+    enabled = doc["enabled"] | false;
+    basePath = doc["basePath"] | std::string("/datalogs");
 }
 
 /**
