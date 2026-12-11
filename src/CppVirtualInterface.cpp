@@ -44,7 +44,7 @@ int virtualMain()
     pinMode(25, OUTPUT);
     if (!LittleFS.begin(true))
         Serial.println("Fatal Error: An Error has occurred while mounting LittleFS!");
-    auto *systemShutdownService = new SystemShutdownService([]() { ESP.restart(); },[]() { ESP.deepSleep(0); });
+    auto *systemShutdownService = new SystemShutdownService([]() { delay(100); ESP.restart(); },[]() { ESP.deepSleep(0); });
     auto *watchdog = new Watchdog(30, [&systemShutdownService]
     {
         // Emergency fallback if shutdown preparation gets stuck.
@@ -53,7 +53,7 @@ int virtualMain()
         systemShutdownService->forceRestart(true); // force restart the system and prepare shutdown-aware services if mainloop stucks
     });
     watchdog->feed();
-    auto *systemMaintainer = new SystemMaintainer(std::chrono::hours(24)); // restart the system every 24 hours to avoid heap fragmentation and other issues
+    auto *systemMaintainer = new SystemMaintainer(std::chrono::hours(48)); // restart the system every 48 hours to avoid heap fragmentation and other issues
     auto *wifiSetup = WifiService::getInstance();
     auto *webApiManager = new WebApiService();
     delay(500); // waiting utill reaching system stability
