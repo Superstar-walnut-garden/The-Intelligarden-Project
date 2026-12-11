@@ -127,10 +127,8 @@ int virtualMain()
         systemShutdownService->process(); // process the shutdown/restart requests
         if (systemMaintainer->shouldRestart())
             systemShutdownService->requestRestart();
-        delay(1); // For other threads to work.this should be 1ms in the main setup
         Serial.println(wifiSetup->isConnected() ? "Wifi is Connected!" : "Wifi is disconnected!");
         display->drawUI();
-        delay(100);
 
         temperature->loop(true); // read and notify the observers
         systemTime->notifierEngine();
@@ -159,6 +157,7 @@ int virtualMain()
         std::time_t currentTime = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
         // Format and print the time
         std::cout << "Current time: " << std::put_time(std::localtime(&currentTime), "%Y-%m-%d %H:%M:%S") << std::endl;
+        delay(50); // generic loop delay to avoid CPU overuse
     }
     return 0;
 }
