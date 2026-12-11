@@ -143,15 +143,6 @@ bool RuntimeVault::collectGarbage(const std::vector<std::string>& validKeys)
         return false;
 
     bool success = true;
-    
-    // debug start
-    Serial.println("Valid keys:");
-    for (const auto& key : validKeys)
-        Serial.println(key.c_str());
-    Serial.println("Obsolete keys:");
-    for (const auto& key : obsoleteKeys)
-        Serial.println(key.c_str());
-    // debug end
 
     for (const auto& key : obsoleteKeys)
         success = pref.remove(key.c_str()) and success;

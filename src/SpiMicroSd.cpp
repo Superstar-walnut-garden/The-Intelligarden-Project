@@ -63,7 +63,6 @@ void SpiMicroSd::writeFile(const std::string fullPath, const std::string data)
     {
         file.print(data.c_str());
         file.close();
-        Serial.println("info: File created: " + path);
     } else 
     {
         Serial.println("warning: Failed to create file: " + path);
@@ -136,7 +135,6 @@ std::string SpiMicroSd::readFile(const std::string path) const
 
     if (!SD.exists(path.c_str()))
     {
-        Serial.println("File does not exist: " + String(path.c_str()));
         return "";
     }
 
