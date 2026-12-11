@@ -553,10 +553,10 @@ std::string SandFlushItem::recoverFromSnapshot(const std::string_view snapshotDa
 {
     Snapshot snapshot;
     snapshot.populateFromJson(std::string(snapshotData));
-    setAutoBackwashInterrupted(snapshot.isBackwashInterrupted or snapshot.isBackwashing);
+    setAutoBackwashInterrupted(snapshot.isAutoBackwashInterrupted or snapshot.isAutoBackwashing);
     setFiltrationElapsedTimeSinceBackwash(snapshot.filtrationTimeSinceBackwash);
     setFlushSequenceReversed(snapshot.flushSequenceReversed);
-    snapshot.isBackwashing = false;
+    snapshot.isAutoBackwashing = false;
     return snapshot.toJson();
 }
 
@@ -568,8 +568,8 @@ std::string SandFlushItem::recoverFromSnapshot(const std::string_view snapshotDa
 std::string SandFlushItem::createSnapshot()
 {
     Snapshot snapshot;
-    snapshot.isBackwashing = (getOperatingState() == OperatingState::Backwashing);
-    snapshot.isBackwashInterrupted = isAutoBackwashInterrupted();
+    snapshot.isAutoBackwashing = (getOperatingState() == OperatingState::Backwashing) and (isBackwashTriggeredManually() == false);
+    snapshot.isAutoBackwashInterrupted = isAutoBackwashInterrupted();
     snapshot.filtrationTimeSinceBackwash = getFiltrationElapsedTimeSinceBackwash();
     snapshot.flushSequenceReversed = isFlushSequenceReversed();
     return snapshot.toJson();

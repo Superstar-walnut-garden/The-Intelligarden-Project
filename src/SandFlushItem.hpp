@@ -110,21 +110,21 @@ private:
         {
             registerToJsonCallback([this](JsonDocument &json) -> void
             {
-                json["isBackwashing"] = isBackwashing;
-                json["isBackwashInterrupted"] = isBackwashInterrupted;
+                json["isAutoBackwashing"] = isAutoBackwashing;
+                json["isAutoBackwashInterrupted"] = isAutoBackwashInterrupted;
                 json["filtrationTimeSinceBackwash"] = filtrationTimeSinceBackwash;
                 json["flushSequenceReversed"] = flushSequenceReversed;
             });
             registerFromJsonCallback([this](JsonDocument &json) -> void
             {
-                isBackwashing = json["isBackwashing"] | false;
-                isBackwashInterrupted = json["isBackwashInterrupted"] | false;
+                isAutoBackwashing = json["isAutoBackwashing"] | false;
+                isAutoBackwashInterrupted = json["isAutoBackwashInterrupted"] | false;
                 filtrationTimeSinceBackwash = json["filtrationTimeSinceBackwash"] | 0ul;
                 flushSequenceReversed = json["flushSequenceReversed"] | false;
             });
         }
-        bool isBackwashing = false;
-        bool isBackwashInterrupted = false;
+        bool isAutoBackwashing = false;
+        bool isAutoBackwashInterrupted = false;
         long filtrationTimeSinceBackwash = 0;
         bool flushSequenceReversed = false;
     };
