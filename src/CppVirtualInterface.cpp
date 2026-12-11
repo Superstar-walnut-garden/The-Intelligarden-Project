@@ -107,7 +107,7 @@ int virtualMain()
     });
 
     Serial.println("Sys-OK: All of the system components are initialized!");
-    
+
     while(true)
     {
         watchdog->feed();
@@ -136,7 +136,7 @@ int virtualMain()
         Serial.printf("Free Flash (Littlefs): %d KB\n", (LittleFS.totalBytes() - LittleFS.usedBytes()) / 1024);
         nvs_stats_t nvsStats;
         if (nvs_get_stats("nvs", &nvsStats) == ESP_OK)
-            Serial.printf("Free Flash (NVS entries): %u\n", nvsStats.free_entries);
+            Serial.printf("Free Flash (NVS): %u Entries\n", nvsStats.free_entries);
         if(storage->isReady())
             Serial.printf("Free SD Card: %d KB\n", storage->getRemainingCapacity() / 1024);
 
