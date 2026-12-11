@@ -69,7 +69,7 @@ void FirebaseService::init()
             Serial.println("Error: Couldn't get user's UID");
             if (firebaseAbnormalityID == -1) // Abnormality not yet reported 
             { 
-                firebaseAbnormalityID = SystemMaintainer::getInstance().createTrackableAbnormality("firebase uid Issue", 2); // Trigger restart in 2 minutes 
+                // firebaseAbnormalityID = SystemMaintainer::getInstance().createTrackableAbnormality("firebase uid Issue", 2); // Trigger restart in 2 minutes 
             }
             firebaseOK = false;
             break;
@@ -125,7 +125,7 @@ void FirebaseService::update(SystemTimeService *systemTime)
                 Serial.printf("TYPE:  %s\n", fbdo.dataType().c_str());
                 if (firebaseAbnormalityID != -1) // Reported abnormality now resolved 
                 { 
-                    SystemMaintainer::getInstance().resolveAbnormality(firebaseAbnormalityID); 
+                    // SystemMaintainer::getInstance().resolveAbnormality(firebaseAbnormalityID); 
                     Serial.println(firebaseAbnormalityID); 
                 }
             } else 
@@ -134,7 +134,7 @@ void FirebaseService::update(SystemTimeService *systemTime)
                 Serial.printf("REASON:  %s\n", fbdo.errorReason().c_str());
                 if (firebaseAbnormalityID == -1) // Abnormality not yet reported 
                 { 
-                    firebaseAbnormalityID = SystemMaintainer::getInstance().createTrackableAbnormality("firebase data upload Issue", 2); // Trigger restart in 2 minutes 
+                    // firebaseAbnormalityID = SystemMaintainer::getInstance().createTrackableAbnormality("firebase data upload Issue", 2); // Trigger restart in 2 minutes 
                 }
             }
         } else 
