@@ -110,6 +110,7 @@ int virtualMain()
 
     while(true)
     {
+        auto loopStart = std::chrono::steady_clock::now();
         watchdog->feed();
         systemShutdownService->process(); // process the shutdown/restart requests
         if (systemMaintainer->shouldRestart())
@@ -130,7 +131,8 @@ int virtualMain()
         wifiSetup->loop();
         ioManager->syncHardware();
         sandFlush->process();
-        Serial.printf("Uptime: %02lu:%02lu:%02lu\n", (millis() / 3600000UL) % 24, (millis() / 60000UL) % 60, (millis() / 1000UL) % 60);
+
+        delay(50); // generic loop delay to avoid CPU overuse
         Serial.printf("Free Ram (Heap): %d KB (Max Allocatable: %d KB)\n", ESP.getFreeHeap() / 1024, ESP.getMaxAllocHeap() / 1024);
         Serial.printf("Free Ram (Stack): %d KB\n", uxTaskGetStackHighWaterMark(nullptr) * sizeof(StackType_t) / 1024);
         Serial.printf("Free Flash (Littlefs): %d KB\n", (LittleFS.totalBytes() - LittleFS.usedBytes()) / 1024);
@@ -139,12 +141,10 @@ int virtualMain()
             Serial.printf("Free Flash (NVS): %u Entries\n", nvsStats.free_entries);
         if(storage->isReady())
             Serial.printf("Free SD Card: %d KB\n", storage->getRemainingCapacity() / 1024);
-
-        // Convert to time_t for formatting
         std::time_t currentTime = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-        // Format and print the time
         std::cout << "Current time: " << std::put_time(std::localtime(&currentTime), "%Y-%m-%d %H:%M:%S") << std::endl;
-        delay(50); // generic loop delay to avoid CPU overuse
+        Serial.printf("Uptime: %02lu:%02lu:%02lu\n", (millis() / 3600000UL) % 24, (millis() / 60000UL) % 60, (millis() / 1000UL) % 60);
+        Serial.printf("Loop Time: %lld ms\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - std::exchange(loopStart, std::chrono::steady_clock::now())).count()));
     }
     return 0;
 }
