@@ -65,135 +65,138 @@ void LogDispatcherService::loop()
 
         for (const auto& item : items)
         {
-            int fileRotationCount = 0;
-
-            do
+            if(item->isLoggingEnabled())
             {
-                const auto path = config.getBasePath() + "/" +
-                    LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount);
+                int fileRotationCount = 0;
 
-                const auto nextPath = config.getBasePath() + "/" +
-                    LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount + 1);
-
-                // Skip older rotations and move to the latest one.
-                if (storage->fileExists(nextPath))
+                do
                 {
-                    ++fileRotationCount;
-                    continue;
-                }
+                    const auto path = config.getBasePath() + "/" +
+                        LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount);
 
-                // Move to the next rotation if the current file is full.
-                if (storage->getFileSize(path) >= config.getMaxFileSizeBytes())
-                {
-                    ++fileRotationCount;
-                    continue;
-                }
+                    const auto nextPath = config.getBasePath() + "/" +
+                        LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount + 1);
 
-                bool dataUpdated = false;
-                auto fileContents = storage->readFile(path);
-
-                JsonDocument doc;
-
-                // Initialize new files, but never overwrite corrupted files.
-                if (fileContents.empty())
-                {
-                    doc.to<JsonArray>();
-                }
-                else if (deserializeJson(doc, fileContents) or not doc.is<JsonArray>())
-                {
-                    // Preserve the corrupted file and try the next rotation.
-                    ++fileRotationCount;
-                    continue;
-                }
-
-                auto addNewLogEntry = [&dataUpdated, &doc](
-                    const std::string& logData,
-                    std::chrono::system_clock::time_point timestamp = std::chrono::system_clock::now())
-                {
-                    JsonDocument nestedData;
-
-                    if (deserializeJson(nestedData, logData))
-                        nestedData.set(logData);
-
-                    JsonObject entry = doc.add<JsonObject>();
-
-                    entry["timestamp"] = std::chrono::system_clock::to_time_t(timestamp);
-                    entry["localTime"] = LogUtils::formatTime(timestamp);
-                    entry["date"] = LogUtils::formatDate(timestamp);
-                    entry["data"].set(nestedData);
-
-                    dataUpdated = true;
-                };
-
-                if (item->logOnlyOnRequest())
-                {
-                    if (auto request = item->takeLogRequest())
-                        addNewLogEntry(request->data, request->timestamp);
-                }
-                else
-                {
-                    auto entries = doc.as<JsonArrayConst>();
-
-                    if (entries.size() == 0)
+                    // Skip older rotations and move to the latest one.
+                    if (storage->fileExists(nextPath))
                     {
-                        addNewLogEntry(item->getData());
+                        ++fileRotationCount;
+                        continue;
+                    }
+
+                    // Move to the next rotation if the current file is full.
+                    if (storage->getFileSize(path) >= config.getMaxFileSizeBytes())
+                    {
+                        ++fileRotationCount;
+                        continue;
+                    }
+
+                    bool dataUpdated = false;
+                    auto fileContents = storage->readFile(path);
+
+                    JsonDocument doc;
+
+                    // Initialize new files, but never overwrite corrupted files.
+                    if (fileContents.empty())
+                    {
+                        doc.to<JsonArray>();
+                    }
+                    else if (deserializeJson(doc, fileContents) or not doc.is<JsonArray>())
+                    {
+                        // Preserve the corrupted file and try the next rotation.
+                        ++fileRotationCount;
+                        continue;
+                    }
+
+                    auto addNewLogEntry = [&dataUpdated, &doc](
+                        const std::string& logData,
+                        std::chrono::system_clock::time_point timestamp = std::chrono::system_clock::now())
+                    {
+                        JsonDocument nestedData;
+
+                        if (deserializeJson(nestedData, logData))
+                            nestedData.set(logData);
+
+                        JsonObject entry = doc.add<JsonObject>();
+
+                        entry["timestamp"] = std::chrono::system_clock::to_time_t(timestamp);
+                        entry["localTime"] = LogUtils::formatTime(timestamp);
+                        entry["date"] = LogUtils::formatDate(timestamp);
+                        entry["data"].set(nestedData);
+
+                        dataUpdated = true;
+                    };
+
+                    if (item->logOnlyOnRequest())
+                    {
+                        if (auto request = item->takeLogRequest())
+                            addNewLogEntry(request->data, request->timestamp);
                     }
                     else
                     {
-                        const auto lastEntry =
-                            entries[entries.size() - 1].as<JsonObjectConst>();
+                        auto entries = doc.as<JsonArrayConst>();
 
-                        // Recover by appending if the last entry is malformed.
-                        if (not lastEntry or not lastEntry["timestamp"].is<int64_t>())
+                        if (entries.size() == 0)
                         {
                             addNewLogEntry(item->getData());
                         }
                         else
                         {
-                            const auto lastTimestamp =
-                                std::chrono::system_clock::time_point{
-                                    std::chrono::seconds{
-                                        lastEntry["timestamp"].as<int64_t>()
-                                    }
-                                };
+                            const auto lastEntry =
+                                entries[entries.size() - 1].as<JsonObjectConst>();
 
-                            const auto currentTimestamp = std::chrono::system_clock::now();
-                            const auto interval = std::chrono::seconds{item->getInterval()};
-                            const auto elapsed = currentTimestamp - lastTimestamp;
-
-                            if (elapsed >= interval)
+                            // Recover by appending if the last entry is malformed.
+                            if (not lastEntry or not lastEntry["timestamp"].is<int64_t>())
                             {
-                                const auto data = item->getData();
+                                addNewLogEntry(item->getData());
+                            }
+                            else
+                            {
+                                const auto lastTimestamp =
+                                    std::chrono::system_clock::time_point{
+                                        std::chrono::seconds{
+                                            lastEntry["timestamp"].as<int64_t>()
+                                        }
+                                    };
 
-                                if (item->logOnlyOnChange())
+                                const auto currentTimestamp = std::chrono::system_clock::now();
+                                const auto interval = std::chrono::seconds{item->getInterval()};
+                                const auto elapsed = currentTimestamp - lastTimestamp;
+
+                                if (elapsed >= interval)
                                 {
-                                    // Normalize both JSON and non-JSON payloads.
-                                    JsonDocument newData;
+                                    const auto data = item->getData();
 
-                                    if (deserializeJson(newData, data))
-                                        newData.set(data);
+                                    if (item->logOnlyOnChange())
+                                    {
+                                        // Normalize both JSON and non-JSON payloads.
+                                        JsonDocument newData;
 
-                                    if (lastEntry["data"] != newData.as<JsonVariantConst>())
+                                        if (deserializeJson(newData, data))
+                                            newData.set(data);
+
+                                        if (lastEntry["data"] != newData.as<JsonVariantConst>())
+                                            addNewLogEntry(data);
+                                    }
+                                    else
+                                    {
                                         addNewLogEntry(data);
-                                }
-                                else
-                                {
-                                    addNewLogEntry(data);
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                if (dataUpdated)
-                {
-                    serializeJson(doc, fileContents);
-                    storage->writeFile(path, fileContents);
-                }
+                    if (dataUpdated)
+                    {
+                        serializeJson(doc, fileContents);
+                        storage->writeFile(path, fileContents);
+                    }
 
-                break;
+                    break;
 
-            } while (fileRotationCount < config.getMaxFileRotationCount());
+                } while (fileRotationCount < config.getMaxFileRotationCount());
+            }
         }
     }
 }
