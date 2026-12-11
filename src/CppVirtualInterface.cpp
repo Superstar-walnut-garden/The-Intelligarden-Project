@@ -9,6 +9,7 @@
 #include <NTPClient.h>
 #include <rom/rtc.h>
 #include <LittleFS.h>
+#include <nvs.h>
 
 #include "WifiService.hpp"
 #include "SystemTimeService.hpp"
@@ -33,22 +34,29 @@
 #include "LogDispatcherService.hpp"
 #include "SandFlushService.hpp"
 #include "ConfigurationRepository.hpp"
+#include "Watchdog.hpp"
+#include "SystemShutdownService.hpp"
 
 
 int virtualMain()
 {
     delay(500); // delay for hardware stablization
-    pinMode(25, OUTPUT);
     if (!LittleFS.begin(true))
         Serial.println("Fatal Error: An Error has occurred while mounting LittleFS!");
-    auto &systemMaintainer = SystemMaintainer::getInstance();
-    systemMaintainer.start();
-    systemMaintainer.refreshCycleTime(); // software implemented watchdog
+    auto *systemShutdownService = new SystemShutdownService([]() { delay(100); ESP.restart(); },[]() { ESP.deepSleep(0); });
+    auto *watchdog = new Watchdog(30, [&systemShutdownService]
+    {
+        // Emergency fallback if shutdown preparation gets stuck.
+        auto nestedWatchdog = Watchdog(10, [&systemShutdownService]() { systemShutdownService->forceRestart(false); });
+        nestedWatchdog.feed();
+        systemShutdownService->forceRestart(true); // force restart the system and prepare shutdown-aware services if mainloop stucks
+    });
+    watchdog->feed();
+    auto *systemMaintainer = new SystemMaintainer(std::chrono::hours(48)); // restart the system every 48 hours to avoid heap fragmentation and other issues
     auto *wifiSetup = WifiService::getInstance();
     auto *webApiManager = new WebApiService();
     delay(500); // waiting utill reaching system stability
     auto *systemTime = SystemTimeService::getInstance();
-    auto *configuration = ConfigurationRepository::getInstance();
     auto *display = DisplayService::getInstance();
     auto *fbm = FirebaseService::getInstance();;
     auto *scheduler = SchedulerService::getInstance();
@@ -67,9 +75,6 @@ int virtualMain()
 
     temperature->attach(display); // attach display as an observer
     temperature->attach(thermostatManager); // attach ThermostatService as an observer
-    // systemTime->attach(fbm); // attach firebase-manager as an observer
-    // systemTime->attach(scheduler); // attach scheduler as an observer
-    // eventManager->registerListener(scheduler); // attach scheduler as an observer
 
     centralizedSignalHub->registerService(SignalRouterService::getInstance());
     centralizedSignalHub->registerService(ioManager);
@@ -82,8 +87,10 @@ int virtualMain()
     logDispatcher->attachLoggableService(ioManager);
     logDispatcher->attachLoggableService(sandFlush);
 
+    systemShutdownService->registerShutdownAwareObject(*sandFlush);
+
     display->drawUI();
-    systemMaintainer.refreshCycleTime(); // software implemented watchdog
+    watchdog->feed(); // software implemented watchdog
     
     webApiManager->init();
     
@@ -101,21 +108,15 @@ int virtualMain()
 
     Serial.println("Sys-OK: All of the system components are initialized!");
 
-    // if(!systemTime->isTimeUpdated() or !wifiSetup->isConnected())
-    // {
-    //     auto networkAbnormalityID = systemMaintainer.createTrackableAbnormality("network issue", 2); // system abnormality reported!
-    //     Serial.println("Sys-Error: No internet access. Check your router! System will be rebooted 2 minutes later!");
-    // }
-
-    // eventManager->initializeListeners(); // initialize the listeners (should be after time retrival to ensure schedulers are correctly initialized).
-
     while(true)
     {
-        systemMaintainer.refreshCycleTime(); // software implemented watchdog
-        delay(1); // For other threads to work.this should be 1ms in the main setup
-        Serial.print(wifiSetup->isConnected() ? "Wifi is Connected!" : "Wifi is disconnected!");
+        auto loopStart = std::chrono::steady_clock::now();
+        watchdog->feed();
+        systemShutdownService->process(); // process the shutdown/restart requests
+        if (systemMaintainer->shouldRestart())
+            systemShutdownService->requestRestart();
+        Serial.println(wifiSetup->isConnected() ? "Wifi is Connected!" : "Wifi is disconnected!");
         display->drawUI();
-        delay(100);
 
         temperature->loop(true); // read and notify the observers
         systemTime->notifierEngine();
@@ -129,16 +130,21 @@ int virtualMain()
         logDispatcher->loop();
         wifiSetup->loop();
         ioManager->syncHardware();
-        sandFlush->loop();
-        Serial.printf("Free Heap: %d bytes\n", ESP.getFreeHeap());
-        Serial.printf("Free Flash: %d bytes\n", LittleFS.totalBytes() - LittleFS.usedBytes());
-        if(storage->isReady())
-            Serial.printf("Free SD Card: %d bytes\n", storage->getRemainingCapacity());
+        sandFlush->process();
 
-        // Convert to time_t for formatting
+        delay(50); // generic loop delay to avoid CPU overuse
+        Serial.printf("Free Ram (Heap): %d KB (Max Allocatable: %d KB)\n", ESP.getFreeHeap() / 1024, ESP.getMaxAllocHeap() / 1024);
+        Serial.printf("Free Ram (Stack): %d KB\n", uxTaskGetStackHighWaterMark(nullptr) * sizeof(StackType_t) / 1024);
+        Serial.printf("Free Flash (Littlefs): %d KB\n", (LittleFS.totalBytes() - LittleFS.usedBytes()) / 1024);
+        nvs_stats_t nvsStats;
+        if (nvs_get_stats("nvs", &nvsStats) == ESP_OK)
+            Serial.printf("Free Flash (NVS): %u Entries\n", nvsStats.free_entries);
+        if(storage->isReady())
+            Serial.printf("Free SD Card: %d KB\n", storage->getRemainingCapacity() / 1024);
         std::time_t currentTime = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-        // Format and print the time
         std::cout << "Current time: " << std::put_time(std::localtime(&currentTime), "%Y-%m-%d %H:%M:%S") << std::endl;
+        Serial.printf("Uptime: %02lu:%02lu:%02lu\n", (millis() / 3600000UL) % 24, (millis() / 60000UL) % 60, (millis() / 1000UL) % 60);
+        Serial.printf("Loop Time: %lld ms\n", static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - std::exchange(loopStart, std::chrono::steady_clock::now())).count()));
     }
     return 0;
 }

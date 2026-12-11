@@ -12,6 +12,9 @@ public:
     enum class OperatingState {Idle, Filtering, Backwashing};
     enum class TriggerMode {DP, Interval, Hybrid, ManualOnly};
 
+    std::string recoverFromSnapshot(const std::string_view snapshotData);
+    std::string createSnapshot();
+
     SandFlushItem();
 
     double getValveDelay() const;
@@ -33,6 +36,7 @@ public:
     bool isManualFlush();
     bool isCancelFlush();
     long int getFiltrationElapsedTimeSinceBackwash() const;
+    long int getFiltrationElapsedTimeSnapshotCheckpoint() const;
     long int getFiltrationElapsedTimeUntilCurrentSession() const;
     long int getStartupDelayRemaining() const;
     long int getStartupDelay() const;
@@ -49,6 +53,7 @@ public:
     void setAutoBackwashInterrupted(bool interrupted);
     void setBackwashTriggeredManually(bool triggeredManually);
     void setFiltrationElapsedTimeSinceBackwash(long int filtrationElapsedTimeSinceBackwash);
+    void setFiltrationElapsedTimeSnapshotCheckpoint(long int filtrationElapsedTimeSnapshotCheckpoint);
     void setFiltrationElapsedTimeUntilCurrentSession(long int filtrationElapsedTimeUntilCurrentSession);
     void setStartupDelayRemaining(long int startupDelayRemaining);
 
@@ -90,10 +95,37 @@ private:
     short autoBackwashRetryIn; // minutes
     bool autoBackwashInterrupted;
     long int filtrationElapsedTimeSinceBackwash; // minutes
+    long int filtrationElapsedTimeSnapshotCheckpoint;
     long int filtrationElapsedTimeUntilCurrentSession; // minutes
     long int startupDelayRemaining; // seconds
     long int startupDelay; // seconds
     TriggerMode triggerMode;
     uint64_t pressureSensorId;
     bool loggingEnabled;
+
+    class Snapshot: public JsonSerializable // snapshot serialization class for runtime state storing and recovery
+    {
+        public:
+        Snapshot()
+        {
+            registerToJsonCallback([this](JsonDocument &json) -> void
+            {
+                json["isAutoBackwashing"] = isAutoBackwashing;
+                json["isAutoBackwashInterrupted"] = isAutoBackwashInterrupted;
+                json["filtrationTimeSinceBackwash"] = filtrationTimeSinceBackwash;
+                json["flushSequenceReversed"] = flushSequenceReversed;
+            });
+            registerFromJsonCallback([this](JsonDocument &json) -> void
+            {
+                isAutoBackwashing = json["isAutoBackwashing"] | false;
+                isAutoBackwashInterrupted = json["isAutoBackwashInterrupted"] | false;
+                filtrationTimeSinceBackwash = json["filtrationTimeSinceBackwash"] | 0ul;
+                flushSequenceReversed = json["flushSequenceReversed"] | false;
+            });
+        }
+        bool isAutoBackwashing = false;
+        bool isAutoBackwashInterrupted = false;
+        long filtrationTimeSinceBackwash = 0;
+        bool flushSequenceReversed = false;
+    };
 };

@@ -63,7 +63,6 @@ void SchedulerService::determineStatusofItems()
                 item->setSkipped(true); // skip the item if the signal value is "true".
             
             item->setStatus(status and !item->isSkipped()); 
-            Serial.println(("item" + std::to_string(item->getId()) + ": is" + std::to_string(item->getStatus())).c_str());
         };
         if(item->getMode() == "weekly")
         {

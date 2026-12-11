@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include "SignalRouterService.hpp"
 #include "SignalNameResolver.hpp"
+#include "../EnumCrafter.hpp"
 
 /**
  * @brief Singleton instance of the SandFlushService class.
@@ -14,9 +15,15 @@ SandFlushService* SandFlushService::instance = nullptr;
  * @brief Construct a new SandFlushService object.
  * 
  */
-SandFlushService::SandFlushService()
+SandFlushService::SandFlushService(): runtimeVault("SandFlushPro"), areAnyItemsInBackwashState(false)
 {
     restoreAll();
+    invokeRuntimeVaultGarbageCollector();
+    list.forEach([&](SandFlushItem *item) // recover items from runtimeVault snapshots
+    {
+        if(auto snapshot = runtimeVault.recover(std::to_string(item->getId())))
+            item->recoverFromSnapshot(snapshot.value());
+    });
 }
 
 /**
@@ -43,13 +50,114 @@ SandFlushService* SandFlushService::getInstance()
 }
 
 /**
- * @brief determine the status of items based on the current time and weekday.
+ * @brief Create a new SandFlushItem and add it to the list.
+ * 
+ * @param SandFlushItem The SandFlushItem to be created.
+ */
+void SandFlushService::create(std::string json) 
+{
+    auto newItem = std::make_unique<SandFlushItem>();
+    newItem->populateFromJson(json);
+    Serial.printf("SandFlushItem %d created\n", newItem->getId());
+    list.addItem(std::move(newItem));
+    storeAll();
+}
+
+/**
+ * @brief Remove a SandFlushItem from the list by its ID.
+ * 
+ * @param id The ID of the SandFlushItem to be removed.
+ */
+void SandFlushService::remove(uint64_t id) 
+{
+    list.deleteItem(id);
+    invokeRuntimeVaultGarbageCollector();
+    notify();
+    storeAll();
+}
+
+/**
+ * @brief update an existing SandFlushItem in the list.
+ * 
+ * @param id The ID of the SandFlushItem to be modified.
+ * @param newItem The new SandFlushItem with updated values.
+ */
+void SandFlushService::update(uint64_t id, std::string json) 
+{
+    list.getItem(id)->populateFromJson(json);
+    notify();
+    storeAll();
+}
+
+/**
+ * @brief Save the current state of the SandFlushService to the internal storage (SPIFFS).
  * 
  */
-void SandFlushService::determineStatusofItems() 
+void SandFlushService::storeAll()
+{
+    ConfigurationRepository::getInstance()->saveSandFlushConfigs(list.toJson());
+}
+
+/**
+ * @brief Load the state of the SandFlushService from the internal storage (SPIFFS).
+ * 
+ */
+void SandFlushService::restoreAll() 
+{
+    list.repopulateWith(ConfigurationRepository::getInstance()->loadSandFlushConfigs().value_or("{}"));
+}
+
+/**
+ * @brief Get the JSON representation of the SandFlushService list (for web-api).
+ * 
+ * @return std::string The SandFlushService list in JSON format.
+ */
+std::string SandFlushService::getAll() const
+{
+    return list.toJson();
+}
+
+/**
+ * @brief Get an item from JSON representation of the SandFlushService list (for web-api).
+ * 
+ * @return std::string an item in JSON format.
+ */
+std::string SandFlushService::get(uint64_t id) const
+{
+    auto item = list.getItem(id);
+    return item ? item->toJson() : "{}";   // return empty JSON object
+}
+
+/**
+ * @brief Get the list of signal-compatible items in the SandFlushService (for the CentralizedSignalHub).
+ * 
+ * @return std::vector<ISignalCompatibleItem*> A vector of pointers to signal-compatible items.
+ */
+std::vector<ISignalCompatibleItem *> SandFlushService::getSignalCompatibleItems()
+{
+    return list.getAllAs<ISignalCompatibleItem>();
+}
+
+/**
+ * @brief Get a temporary view of loggable items.
+ * 
+ * @return std::vector<std::unique_ptr<ILoggableItem>> The list of loggable items.
+ */
+std::vector<ILoggableItem *> SandFlushService::getLoggableItems() const
+{
+    return list.getAllAs<ILoggableItem>();
+}
+
+/**
+ * @brief process the SandFlush items and perform necessary actions based on their operating state and conditions.
+ * 
+ * call this non-blocking method periodically in the main thread loop to ensure proper operation of the SandFlushService.
+ */
+void SandFlushService::process()
 {
     auto systemTime = SystemTimeService::getInstance(); // get direct access to system time
     short postponeTime = 30; // minutes
+    areAnyItemsInBackwashState = false;
     list.forEach([&](SandFlushItem *item)
     {
         // lambda helpers
@@ -64,6 +172,7 @@ void SandFlushService::determineStatusofItems()
         {
             item->autoBackwashCancelTime = std::chrono::steady_clock::now();
             item->setAutoBackwashInterrupted(true); // set auto backwash interrupted flag
+            runtimeVault.store(std::to_string(item->getId()), item->createSnapshot());
         };
         auto calculateFiltrationTimeSinceBackwash =  [&]() -> void
         {
@@ -71,6 +180,14 @@ void SandFlushService::determineStatusofItems()
             const auto elapsedMinutes = std::chrono::duration_cast<std::chrono::minutes>(
                 std::chrono::steady_clock::now() - item->filtrationStartTime).count();
             item->setFiltrationElapsedTimeSinceBackwash(item->getFiltrationElapsedTimeUntilCurrentSession() + elapsedMinutes);
+            // store snapshot every 10 minutes of filteration time since last backwash
+            if (item->getFiltrationElapsedTimeSinceBackwash() >= item->getFiltrationElapsedTimeSnapshotCheckpoint() + 10)
+            {
+                if (runtimeVault.store(std::to_string(item->getId()), item->createSnapshot()))
+                {
+                    item->setFiltrationElapsedTimeSnapshotCheckpoint(item->getFiltrationElapsedTimeSinceBackwash());
+                }
+            }
         };
         auto calculateStartupDelayRemaining = [&]() -> void
         {
@@ -88,6 +205,8 @@ void SandFlushService::determineStatusofItems()
             item->setOperatingState(SandFlushItem::OperatingState::Backwashing);
             item->setBackwashingFilterNumber(0);
             item->backwashStartTime = std::chrono::steady_clock::now();
+            if(!item->isBackwashTriggeredManually())
+                runtimeVault.store(std::to_string(item->getId()), item->createSnapshot());
         };
 
         auto filtrationSystemRunningSignal = SignalRouterService::getInstance()->
@@ -97,7 +216,10 @@ void SandFlushService::determineStatusofItems()
         if(!filtrationSystemRunning or !item->getStatus()) // idle operating state
         {
             if((item->getOperatingState() == SandFlushItem::OperatingState::Backwashing) and !item->isBackwashTriggeredManually())
+            {
                 item->setAutoBackwashInterrupted(true);
+                runtimeVault.store(std::to_string(item->getId()), item->createSnapshot());
+            }
             item->setBackwashTriggeredManually(false);
             item->setOperatingState(SandFlushItem::OperatingState::Idle); // transition to idle 
             item->setBackwashingFilterNumber(-1); // reset backwashing filter number
@@ -225,121 +347,18 @@ void SandFlushService::determineStatusofItems()
                 item->setRemainingBackwashTime(0);
                 item->setBackwashingFilterNumber(-1);
                 item->setFiltrationElapsedTimeSinceBackwash(0); // reset the total filteration timer
+                item->setFiltrationElapsedTimeSnapshotCheckpoint(0); // reset the snapshot checkpoint timer
                 item->setFiltrationElapsedTimeUntilCurrentSession(0); // reset the filteration timer until current session
                 item->filtrationStartTime = std::chrono::steady_clock::now(); // reset the filtration start time
                 item->setOperatingState(SandFlushItem::OperatingState::Filtering); // transition back to filtering
+                runtimeVault.store(std::to_string(item->getId()), item->createSnapshot());
             }
         }
         broadcastItem(item); // broadcast backwash signals
         calculateAutoBackwashRetryInTime();
+        if(item->getOperatingState() == SandFlushItem::OperatingState::Backwashing)
+            areAnyItemsInBackwashState = true; // set the shared backwash state flag
     });
-}
-
-/**
- * @brief Create a new SandFlushItem and add it to the list.
- * 
- * @param SandFlushItem The SandFlushItem to be created.
- */
-void SandFlushService::create(std::string json) 
-{
-    auto newItem = std::make_unique<SandFlushItem>();
-    newItem->populateFromJson(json);
-    Serial.printf("SandFlushItem %d created\n", newItem->getId());
-    list.addItem(std::move(newItem));
-    storeAll();
-}
-
-/**
- * @brief Remove a SandFlushItem from the list by its ID.
- * 
- * @param id The ID of the SandFlushItem to be removed.
- */
-void SandFlushService::remove(uint64_t id) 
-{
-    list.deleteItem(id);
-    notify();
-    storeAll();
-}
-
-/**
- * @brief update an existing SandFlushItem in the list.
- * 
- * @param id The ID of the SandFlushItem to be modified.
- * @param newItem The new SandFlushItem with updated values.
- */
-void SandFlushService::update(uint64_t id, std::string json) 
-{
-    list.getItem(id)->populateFromJson(json);
-    notify();
-    storeAll();
-}
-
-/**
- * @brief Save the current state of the SandFlushService to the internal storage (SPIFFS).
- * 
- */
-void SandFlushService::storeAll()
-{
-    ConfigurationRepository::getInstance()->saveSandFlushConfigs(list.toJson());
-}
-
-/**
- * @brief Load the state of the SandFlushService from the internal storage (SPIFFS).
- * 
- */
-void SandFlushService::restoreAll() 
-{
-    list.repopulateWith(ConfigurationRepository::getInstance()->loadSandFlushConfigs().value_or("{}"));
-}
-
-/**
- * @brief Get the JSON representation of the SandFlushService list (for web-api).
- * 
- * @return std::string The SandFlushService list in JSON format.
- */
-std::string SandFlushService::getAll() const
-{
-    return list.toJson();
-}
-
-/**
- * @brief Get an item from JSON representation of the SandFlushService list (for web-api).
- * 
- * @return std::string an item in JSON format.
- */
-std::string SandFlushService::get(uint64_t id) const
-{
-    auto item = list.getItem(id);
-    return item ? item->toJson() : "{}";   // return empty JSON object
-}
-
-/**
- * @brief Get the list of signal-compatible items in the SandFlushService (for the CentralizedSignalHub).
- * 
- * @return std::vector<ISignalCompatibleItem*> A vector of pointers to signal-compatible items.
- */
-std::vector<ISignalCompatibleItem *> SandFlushService::getSignalCompatibleItems()
-{
-    return list.getAllAs<ISignalCompatibleItem>();
-}
-
-/**
- * @brief Get a temporary view of loggable items.
- * 
- * @return std::vector<std::unique_ptr<ILoggableItem>> The list of loggable items.
- */
-std::vector<ILoggableItem *> SandFlushService::getLoggableItems() const
-{
-    return list.getAllAs<ILoggableItem>();
-}
-
-/**
- * @brief The main loop of the SandFlushService, call periodically.
- * 
- */
-void SandFlushService::loop()
-{
-    determineStatusofItems();
 }
 
 /**
@@ -358,4 +377,42 @@ void SandFlushService::broadcastItem(SandFlushItem *item)
                 item->getFilterBackwashSignalNames().at(i)
             )), item->getBackwashingFilterNumber() == i ? true : false); // broadcast the backwashing filter number as a boolean signal
     }
+}
+
+/**
+ * @brief invoke garbage collector algorithm of RuntimeVault
+ */
+void SandFlushService::invokeRuntimeVaultGarbageCollector()
+{
+    runtimeVault.collectGarbage([&]() -> std::vector<std::string>
+    {
+        std::vector<std::string> validKeys;
+        list.forEach([&](SandFlushItem *item)
+        {
+            validKeys.emplace_back(std::to_string(item->getId()));
+        });
+        return validKeys;
+    }());
+}
+
+/**
+ * @brief Check if the SandFlushService is ready for system shutdown.
+ * 
+ * @return true if no SandFlushItem is in backwash state, false otherwise.
+ */
+bool SandFlushService::isReadyForShutdown() const
+{
+    return !areAnyItemsInBackwashState;
+}
+
+/**
+ * @brief Prepare the SandFlushService for system shutdown by storing snapshots of all items.
+ */
+void SandFlushService::prepareForShutdown()
+{
+    list.forEach([&](SandFlushItem *item)
+    {
+        if(item)
+            runtimeVault.store(std::to_string(item->getId()), item->createSnapshot()); // store a state snapshot of each item before shutdown
+    });
 }

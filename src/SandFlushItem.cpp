@@ -34,6 +34,7 @@ SandFlushItem::SandFlushItem()
       autoBackwashRetryIn(0),
       autoBackwashInterrupted(false),
       filtrationElapsedTimeSinceBackwash(0),
+      filtrationElapsedTimeSnapshotCheckpoint(0),
       filtrationElapsedTimeUntilCurrentSession(0),
       startupDelayRemaining(0),
       startupDelay(0),
@@ -313,6 +314,16 @@ long int SandFlushItem::getFiltrationElapsedTimeSinceBackwash() const
 }
 
 /**
+ * @brief Get the filtration elapsed time (minutes) at the snapshot checkpoint. (runtime only, not persisted)
+ *
+ * @return long int filtrationElapsedTimeSnapshotCheckpoint (minutes).
+ */
+long int SandFlushItem::getFiltrationElapsedTimeSnapshotCheckpoint() const
+{
+    return this->filtrationElapsedTimeSnapshotCheckpoint;
+}
+
+/**
  * @brief get the total elapsed filtration elapsed time (in minutes) from the last backwash event until the start of the current filtration session.
  *
  * @return long int filtrationElapsedTimeUntilCurrentSession (minutes)
@@ -463,6 +474,16 @@ void SandFlushItem::setFiltrationElapsedTimeSinceBackwash(long int filtrationEla
 }
 
 /**
+ * @brief Set the filtration elapsed time (minutes) at the snapshot checkpoint. (runtime only, not persisted)
+ *
+ * @param filtrationElapsedTimeSnapshotCheckpoint The filtration elapsed time (minutes) at the snapshot checkpoint.
+ */
+void SandFlushItem::setFiltrationElapsedTimeSnapshotCheckpoint(long int filtrationElapsedTimeSnapshotCheckpoint)
+{
+    this->filtrationElapsedTimeSnapshotCheckpoint = filtrationElapsedTimeSnapshotCheckpoint;
+}
+
+/**
  * @brief Set the total filtration elapsed time (in minutes) from the last backwash event until the start of the current filtration session.
  *
  * @param filtrationElapsedTimeUntilCurrentSession filtration elapsed time (in minutes) until the start of the current filtration session
@@ -520,4 +541,36 @@ std::vector<std::string> SandFlushItem::getLocalSignalNames()
     signalList.push_back(getFiltrationSystemRunningSignalName());
     
     return signalList;
+}
+
+/**
+ * @brief Recover the state of the SandFlushItem from a snapshot stored in RuntimeVault.
+ * 
+ * @param snapshotData The string representing the snapshot.
+ * @return std::string The string of the snapshot after recovery.
+ */
+std::string SandFlushItem::recoverFromSnapshot(const std::string_view snapshotData)
+{
+    Snapshot snapshot;
+    snapshot.populateFromJson(std::string(snapshotData));
+    setAutoBackwashInterrupted(snapshot.isAutoBackwashInterrupted or snapshot.isAutoBackwashing);
+    setFiltrationElapsedTimeSinceBackwash(snapshot.filtrationTimeSinceBackwash);
+    setFlushSequenceReversed(snapshot.flushSequenceReversed);
+    snapshot.isAutoBackwashing = false;
+    return snapshot.toJson();
+}
+
+/**
+ * @brief create a snapshot of critical variables to store in RuntimeVault
+ * 
+ * @return std::string snapshot to store in RuntimeVault
+ */
+std::string SandFlushItem::createSnapshot()
+{
+    Snapshot snapshot;
+    snapshot.isAutoBackwashing = (getOperatingState() == OperatingState::Backwashing) and (isBackwashTriggeredManually() == false);
+    snapshot.isAutoBackwashInterrupted = isAutoBackwashInterrupted();
+    snapshot.filtrationTimeSinceBackwash = getFiltrationElapsedTimeSinceBackwash();
+    snapshot.flushSequenceReversed = isFlushSequenceReversed();
+    return snapshot.toJson();
 }
