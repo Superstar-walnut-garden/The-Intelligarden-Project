@@ -128,7 +128,7 @@ int virtualMain()
         if (systemMaintainer->shouldRestart())
             systemShutdownService->requestRestart();
         delay(1); // For other threads to work.this should be 1ms in the main setup
-        Serial.print(wifiSetup->isConnected() ? "Wifi is Connected!" : "Wifi is disconnected!");
+        Serial.println(wifiSetup->isConnected() ? "Wifi is Connected!" : "Wifi is disconnected!");
         display->drawUI();
         delay(100);
 
@@ -145,14 +145,15 @@ int virtualMain()
         wifiSetup->loop();
         ioManager->syncHardware();
         sandFlush->process();
-        Serial.printf("Free Ram (Heap): %d bytes\n", ESP.getFreeHeap());
-        Serial.printf("Max Allocatable Ram (Heap): %d bytes\n", ESP.getMaxAllocHeap());
-        Serial.printf("Free Flash (Littlefs): %d bytes\n", LittleFS.totalBytes() - LittleFS.usedBytes());
+        Serial.printf("Uptime: %02lu:%02lu:%02lu\n", (millis() / 3600000UL) % 24, (millis() / 60000UL) % 60, (millis() / 1000UL) % 60);
+        Serial.printf("Free Ram (Heap): %d KB (Max Allocatable: %d KB)\n", ESP.getFreeHeap() / 1024, ESP.getMaxAllocHeap() / 1024);
+        Serial.printf("Free Ram (Stack): %d KB\n", uxTaskGetStackHighWaterMark(nullptr) * sizeof(StackType_t) / 1024);
+        Serial.printf("Free Flash (Littlefs): %d KB\n", (LittleFS.totalBytes() - LittleFS.usedBytes()) / 1024);
         nvs_stats_t nvsStats;
         if (nvs_get_stats("nvs", &nvsStats) == ESP_OK)
             Serial.printf("Free Flash (NVS entries): %u\n", nvsStats.free_entries);
         if(storage->isReady())
-            Serial.printf("Free SD Card: %d bytes\n", storage->getRemainingCapacity());
+            Serial.printf("Free SD Card: %d KB\n", storage->getRemainingCapacity() / 1024);
 
         // Convert to time_t for formatting
         std::time_t currentTime = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
