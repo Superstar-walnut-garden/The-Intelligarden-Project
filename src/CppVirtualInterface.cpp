@@ -34,6 +34,8 @@
 #include "LogDispatcherService.hpp"
 #include "SandFlushService.hpp"
 #include "ConfigurationRepository.hpp"
+#include "Watchdog.hpp"
+#include "SystemShutdownService.hpp"
 
 
 int virtualMain()
@@ -42,9 +44,16 @@ int virtualMain()
     pinMode(25, OUTPUT);
     if (!LittleFS.begin(true))
         Serial.println("Fatal Error: An Error has occurred while mounting LittleFS!");
-    auto &systemMaintainer = SystemMaintainer::getInstance();
-    systemMaintainer.start();
-    systemMaintainer.refreshCycleTime(); // software implemented watchdog
+    auto *systemShutdownService = new SystemShutdownService([]() { ESP.restart(); },[]() { ESP.deepSleep(0); });
+    auto *watchdog = new Watchdog(30, [&systemShutdownService]
+    {
+        // Emergency fallback if shutdown preparation gets stuck.
+        auto nestedWatchdog = Watchdog(10, [&systemShutdownService]() { systemShutdownService->forceRestart(false); });
+        nestedWatchdog.feed();
+        systemShutdownService->forceRestart(true); // force restart the system and prepare shutdown-aware services if mainloop stucks
+    });
+    watchdog->feed();
+    auto *systemMaintainer = new SystemMaintainer(std::chrono::hours(24)); // restart the system every 24 hours to avoid heap fragmentation and other issues
     auto *wifiSetup = WifiService::getInstance();
     auto *webApiManager = new WebApiService();
     delay(500); // waiting utill reaching system stability
@@ -83,8 +92,10 @@ int virtualMain()
     logDispatcher->attachLoggableService(ioManager);
     logDispatcher->attachLoggableService(sandFlush);
 
+    systemShutdownService->registerShutdownAwareObject(*sandFlush);
+
     display->drawUI();
-    systemMaintainer.refreshCycleTime(); // software implemented watchdog
+    watchdog->feed(); // software implemented watchdog
     
     webApiManager->init();
     
@@ -112,7 +123,10 @@ int virtualMain()
 
     while(true)
     {
-        systemMaintainer.refreshCycleTime(); // software implemented watchdog
+        watchdog->feed();
+        systemShutdownService->process(); // process the shutdown/restart requests
+        if (systemMaintainer->shouldRestart())
+            systemShutdownService->requestRestart();
         delay(1); // For other threads to work.this should be 1ms in the main setup
         Serial.print(wifiSetup->isConnected() ? "Wifi is Connected!" : "Wifi is disconnected!");
         display->drawUI();
@@ -130,8 +144,9 @@ int virtualMain()
         logDispatcher->loop();
         wifiSetup->loop();
         ioManager->syncHardware();
-        sandFlush->loop();
+        sandFlush->process();
         Serial.printf("Free Ram (Heap): %d bytes\n", ESP.getFreeHeap());
+        Serial.printf("Max Allocatable Ram (Heap): %d bytes\n", ESP.getMaxAllocHeap());
         Serial.printf("Free Flash (Littlefs): %d bytes\n", LittleFS.totalBytes() - LittleFS.usedBytes());
         nvs_stats_t nvsStats;
         if (nvs_get_stats("nvs", &nvsStats) == ESP_OK)
