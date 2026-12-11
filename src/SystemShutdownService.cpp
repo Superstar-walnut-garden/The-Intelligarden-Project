@@ -51,8 +51,6 @@ void SystemShutdownService::forceRestart(bool prepareAll)
 {
     if (prepareAll)
         this->prepareAll();
-
-    Serial.println("SystemShutdownService: restart...");
     restartAction();
 }
 

@@ -402,7 +402,6 @@ void SandFlushService::invokeRuntimeVaultGarbageCollector()
  */
 bool SandFlushService::isReadyForShutdown() const
 {
-    Serial.println("SandFlushService: Checking readiness for shutdown...\n\n");
     return !areAnyItemsInBackwashState;
 }
 
@@ -411,7 +410,6 @@ bool SandFlushService::isReadyForShutdown() const
  */
 void SandFlushService::prepareForShutdown()
 {
-    Serial.println("SandFlushService: Preparing for shutdown...\n\n");
     list.forEach([&](SandFlushItem *item)
     {
         if(item)
