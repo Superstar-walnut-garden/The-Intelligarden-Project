@@ -137,7 +137,6 @@ void DisplayService::drawUI()
  */
 void DisplayService::update(TempSensorService *temp)
 {
-    Serial.println("DisplayService got an update!");
     text.clear();
     temp->forEachSensor([this](const TempSensorItem *sensor) 
     {
@@ -154,7 +153,6 @@ void DisplayService::updateConfig(DisplayConfig newConfig)
 {
     displayConfig = newConfig;
     storeAll(); // Save the updated configuration
-    Serial.println("DisplayService configuration updated.");
     // reset bus and reinitialize display based on type
 }
 
