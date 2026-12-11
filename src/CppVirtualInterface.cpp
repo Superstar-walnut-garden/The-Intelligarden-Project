@@ -41,7 +41,6 @@
 int virtualMain()
 {
     delay(500); // delay for hardware stablization
-    pinMode(25, OUTPUT);
     if (!LittleFS.begin(true))
         Serial.println("Fatal Error: An Error has occurred while mounting LittleFS!");
     auto *systemShutdownService = new SystemShutdownService([]() { delay(100); ESP.restart(); },[]() { ESP.deepSleep(0); });
@@ -58,7 +57,6 @@ int virtualMain()
     auto *webApiManager = new WebApiService();
     delay(500); // waiting utill reaching system stability
     auto *systemTime = SystemTimeService::getInstance();
-    auto *configuration = ConfigurationRepository::getInstance();
     auto *display = DisplayService::getInstance();
     auto *fbm = FirebaseService::getInstance();;
     auto *scheduler = SchedulerService::getInstance();
@@ -77,9 +75,6 @@ int virtualMain()
 
     temperature->attach(display); // attach display as an observer
     temperature->attach(thermostatManager); // attach ThermostatService as an observer
-    // systemTime->attach(fbm); // attach firebase-manager as an observer
-    // systemTime->attach(scheduler); // attach scheduler as an observer
-    // eventManager->registerListener(scheduler); // attach scheduler as an observer
 
     centralizedSignalHub->registerService(SignalRouterService::getInstance());
     centralizedSignalHub->registerService(ioManager);
@@ -112,15 +107,7 @@ int virtualMain()
     });
 
     Serial.println("Sys-OK: All of the system components are initialized!");
-
-    // if(!systemTime->isTimeUpdated() or !wifiSetup->isConnected())
-    // {
-    //     auto networkAbnormalityID = systemMaintainer.createTrackableAbnormality("network issue", 2); // system abnormality reported!
-    //     Serial.println("Sys-Error: No internet access. Check your router! System will be rebooted 2 minutes later!");
-    // }
-
-    // eventManager->initializeListeners(); // initialize the listeners (should be after time retrival to ensure schedulers are correctly initialized).
-
+    
     while(true)
     {
         watchdog->feed();
