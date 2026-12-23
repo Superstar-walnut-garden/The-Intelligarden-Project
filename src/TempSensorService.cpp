@@ -177,11 +177,13 @@ std::string TempSensorService::get(uint64_t id) const
  */
 void TempSensorService::handleOneWireDevices()
 {
-    sensors.setResolution(11);
-    sensors.requestTemperatures();
+    sensors.setResolution(12); // max accuracy (12bit)
+    sensors.requestTemperatures(); // request a temperature conversion from all sensors on the bus
+    sensors.setWaitForConversion(false); // don't wait for the next temperature conversions to complete (non-blocking)
+    oneWireBus.reset(); // reset the bus state (necessary for fusion bus uart)
     sensorList.forEach([this](FusionBusItem *item) -> void 
     {
-        if(item->getType() == FusionBusItem::DeviceType::TempSensor)
+        if(item and (item->getType() == FusionBusItem::DeviceType::TempSensor))
         {
             auto castedItem = static_cast<TempSensorItem*>(item);
             auto temp = getTempFromSensor(castedItem->getId());
