@@ -65,52 +65,40 @@ void LogDispatcherService::loop()
 
         for (const auto& item : items)
         {
-            if(item->isLoggingEnabled())
+            auto now = std::chrono::system_clock::now();
+            if (item->isLoggingEnabled())
             {
-                int fileRotationCount = 0;
-
-                do
+                // Skip item if logging is not needed (runtime optimization).
+                if (item->logOnlyOnRequest())
                 {
-                    const auto path = config.getBasePath() + "/" +
-                        LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount);
-
-                    const auto nextPath = config.getBasePath() + "/" +
-                        LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount + 1);
-
-                    // Skip older rotations and move to the latest one.
-                    if (storage->fileExists(nextPath))
-                    {
-                        ++fileRotationCount;
+                    if (not item->hasPendingLogRequest())
                         continue;
-                    }
-
-                    // Move to the next rotation if the current file is full.
-                    if (storage->getFileSize(path) >= config.getMaxFileSizeBytes())
-                    {
-                        ++fileRotationCount;
+                }
+                else if (const auto cache = item->getLastLogCache()) // if has cache
+                {
+                    if (not isLogIntervalElapsed(cache->timestamp, item->getInterval()) and
+                        (not item->logOnlyOnChange() or cache->data == item->getData()))
                         continue;
-                    }
+                }
 
+                if(auto optPath = findSuitablePath(service, item)) // if a suitable path found (with file size and file rotation count are within the limit)
+                {
+                    auto path = optPath.value();
                     bool dataUpdated = false;
                     auto fileContents = storage->readFile(path);
 
                     JsonDocument doc;
 
-                    // Initialize new files, but never overwrite corrupted files.
                     if (fileContents.empty())
-                    {
                         doc.to<JsonArray>();
-                    }
-                    else if (deserializeJson(doc, fileContents) or not doc.is<JsonArray>())
+                    else if (deserializeJson(doc, fileContents) or !doc.is<JsonArray>())
                     {
-                        // Preserve the corrupted file and try the next rotation.
-                        ++fileRotationCount;
-                        continue;
+                        continue; // skip logging item
                     }
 
-                    auto addNewLogEntry = [&dataUpdated, &doc](
+                    auto addNewLogEntry = [&dataUpdated, &doc, &item](
                         const std::string& logData,
-                        std::chrono::system_clock::time_point timestamp = std::chrono::system_clock::now())
+                        std::chrono::system_clock::time_point timestamp)
                     {
                         JsonDocument nestedData;
 
@@ -123,7 +111,8 @@ void LogDispatcherService::loop()
                         entry["localTime"] = LogUtils::formatTime(timestamp);
                         entry["date"] = LogUtils::formatDate(timestamp);
                         entry["data"].set(nestedData);
-
+                        item->setLastLogCache(ILoggableItem::Cache{.data = logData, .timestamp = timestamp}); // cache last log data
+                        
                         dataUpdated = true;
                     };
 
@@ -138,7 +127,7 @@ void LogDispatcherService::loop()
 
                         if (entries.size() == 0)
                         {
-                            addNewLogEntry(item->getData());
+                            addNewLogEntry(item->getData(), now);
                         }
                         else
                         {
@@ -148,20 +137,13 @@ void LogDispatcherService::loop()
                             // Recover by appending if the last entry is malformed.
                             if (not lastEntry or not lastEntry["timestamp"].is<int64_t>())
                             {
-                                addNewLogEntry(item->getData());
+                                addNewLogEntry(item->getData(), now);
                             }
                             else
                             {
-                                const auto lastTimestamp =
-                                    std::chrono::system_clock::time_point{
-                                        std::chrono::seconds{
-                                            lastEntry["timestamp"].as<int64_t>()
-                                        }
-                                    };
-
-                                const auto currentTimestamp = std::chrono::system_clock::now();
-                                const auto interval = std::chrono::seconds{item->getInterval()};
-                                const auto elapsed = currentTimestamp - lastTimestamp;
+                                const auto lastTimestamp = std::chrono::system_clock::time_point{std::chrono::seconds(lastEntry["timestamp"].as<int64_t>())};
+                                const auto interval = std::chrono::seconds(item->getInterval());
+                                const auto elapsed = now - lastTimestamp;
 
                                 if (elapsed >= interval)
                                 {
@@ -176,11 +158,11 @@ void LogDispatcherService::loop()
                                             newData.set(data);
 
                                         if (lastEntry["data"] != newData.as<JsonVariantConst>())
-                                            addNewLogEntry(data);
+                                            addNewLogEntry(data, now);
                                     }
                                     else
                                     {
-                                        addNewLogEntry(data);
+                                        addNewLogEntry(data, now);
                                     }
                                 }
                             }
@@ -192,10 +174,7 @@ void LogDispatcherService::loop()
                         serializeJson(doc, fileContents);
                         storage->writeFile(path, fileContents);
                     }
-
-                    break;
-
-                } while (fileRotationCount < config.getMaxFileRotationCount());
+                }
             }
         }
     }
@@ -265,4 +244,77 @@ void LogDispatcherService::determineStatus()
         config.setStatus(LogDispatcherStatus::Idle);
     else
         config.setStatus(LogDispatcherStatus::Running);
+}
+
+/**
+ * @brief Find an existing or available log file path for a service and item.
+ *
+ * Builds the log path from the configured base path and the service/item names and ID.
+ * The method checks rotations in ascending order, skipping older files that have a
+ * subsequent rotation and advancing to the next rotation when the current file has
+ * reached the configured maximum size. The first suitable path is returned, or
+ * std::nullopt if no available path can be found.
+ *
+ * @param service Pointer to the loggable service that owns the log entry.
+ * @param item Pointer to the item within the service for which a log path is needed.
+ * @return The suitable log file path, or std::nullopt if none is available.
+ */
+std::optional<std::string> LogDispatcherService::findSuitablePath(ILoggableService *service, ILoggableItem *item)
+{
+    int fileRotationCount = 0;
+    std::optional<std::string> suitablePath = std::nullopt;
+    do
+    {
+        const auto path = config.getBasePath() + "/" +
+            LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount);
+
+        const auto nextPath = config.getBasePath() + "/" +
+            LogUtils::buildPath(service->getName(), item->getName(), item->getId(), fileRotationCount + 1);
+
+        // Skip older rotations and move to the latest one.
+        if (storage->fileExists(nextPath))
+        {
+            ++fileRotationCount;
+            continue;
+        }
+
+        // Move to the next rotation if the current file is full.
+        if (storage->getFileSize(path) >= config.getMaxFileSizeBytes())
+        {
+            ++fileRotationCount;
+            continue;
+        }
+
+        auto fileContents = storage->readFile(path);
+        JsonDocument doc;
+
+        // Initialize new files, but never overwrite corrupted files.
+        if (fileContents.empty())
+        {
+            doc.to<JsonArray>();
+        }
+        else if (deserializeJson(doc, fileContents) or !doc.is<JsonArray>())
+        {
+            // Preserve the corrupted file and try the next rotation.
+            ++fileRotationCount;
+            continue;
+        }
+        suitablePath = path;
+        break;
+
+    } while (fileRotationCount < config.getMaxFileRotationCount());
+    return suitablePath;
+}
+
+/**
+ * Determines whether the configured logging interval has elapsed since the
+ * supplied timestamp.
+ *
+ * @param lastTimestamp The time at which the previous log operation occurred.
+ * @param interval      The minimum number of seconds required between log operations.
+ * @return true if the logging interval has elapsed, false otherwise.
+ */
+bool LogDispatcherService::isLogIntervalElapsed(const std::chrono::system_clock::time_point lastTimestamp, const std::uint64_t interval)
+{
+    return (lastTimestamp + std::chrono::seconds(interval) <= std::chrono::system_clock::now());
 }
