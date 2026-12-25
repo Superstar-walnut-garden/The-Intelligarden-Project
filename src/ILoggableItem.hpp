@@ -14,6 +14,11 @@ public:
         std::chrono::system_clock::time_point timestamp;
         std::string data;
     };
+    struct Cache 
+    {
+        std::string data;
+        std::chrono::system_clock::time_point timestamp;
+    };
 
     virtual std::string getName() const = 0;
     virtual uint64_t getId() const = 0;
@@ -23,6 +28,9 @@ public:
     virtual std::string getData() const = 0;
     virtual bool isLoggingEnabled() const = 0;
     virtual std::optional<LogRequest> takeLogRequest() = 0;
+    virtual bool hasPendingLogRequest() = 0;
+    virtual std::optional<Cache> getLastLogCache() = 0;
+    virtual void setLastLogCache(const Cache &cache) = 0;
 
     virtual ~ILoggableItem() = default; // this line is super important. Never forget it!
 };
